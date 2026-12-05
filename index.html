@@ -13,6 +13,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <title>Lists</title>
+<script>(t => { if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; })(localStorage.getItem('lists.theme'));</script>
 <style>
   :root {
     --bg: #ffffff; --fg: #111111; --muted: #9a9aa0; --line: #efeff1;
@@ -20,8 +21,13 @@
     --kb: 0px;
     color-scheme: light dark;
   }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] {
+    --bg: #000000; --fg: #f2f2f2; --muted: #6e6e73; --line: #1c1c1e;
+    --card: #141416; --sheet: #1c1c1e; --shade: rgba(0,0,0,.55); color-scheme: dark;
+  }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #000000; --fg: #f2f2f2; --muted: #6e6e73; --line: #1c1c1e;
+    :root:not([data-theme]) { --bg: #000000; --fg: #f2f2f2; --muted: #6e6e73; --line: #1c1c1e;
             --card: #141416; --sheet: #1c1c1e; --shade: rgba(0,0,0,.55); }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -42,7 +48,8 @@
   #pager::-webkit-scrollbar { display: none; }
   .page {
     flex: 0 0 100%; height: 100%; overflow-y: auto; scroll-snap-align: start; scroll-snap-stop: always;
-    padding: calc(env(safe-area-inset-top) + 28px) 24px calc(var(--kb) + 150px);
+    padding: calc(env(safe-area-inset-top) + 28px) 24px calc(var(--kb) + 120px);
+    cursor: text;
   }
   .head { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
   .title {
@@ -70,23 +77,22 @@
   }
   li.done .text { color: var(--muted); text-decoration: line-through; }
   li.done .del { visibility: visible; }
-  .empty { color: var(--muted); margin: 8px 0; }
+  .ghost { display: flex; align-items: center; gap: 14px; padding: 12px 0; }
+  .ghost .check { opacity: .35; margin-top: 0; }
+  .ghost input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 0; }
+  .ghost input::placeholder { color: var(--muted); }
 
   /* ---- bottom bar ---- */
   #bar {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
-    padding: 8px 16px calc(var(--kb) + max(env(safe-area-inset-bottom), 12px));
-    background: linear-gradient(to top, var(--bg) 70%, transparent);
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; pointer-events: none;
+    display: flex; align-items: center; justify-content: center; height: 46px;
+    margin-bottom: calc(var(--kb) + max(env(safe-area-inset-bottom), 12px));
   }
-  #dots { display: flex; justify-content: center; gap: 6px; height: 6px; margin-bottom: 10px; }
+  #bar > * { pointer-events: auto; }
+  #dots { display: flex; justify-content: center; gap: 6px; height: 6px; }
   #dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); opacity: .35; transition: opacity .2s; }
   #dots i.on { opacity: 1; }
-  #composer { display: flex; gap: 10px; align-items: center; }
-  #add {
-    flex: 1; min-width: 0; height: 46px; padding: 0 18px; border-radius: 23px;
-    border: 0; outline: 0; background: var(--card);
-  }
-  #add::placeholder { color: var(--muted); }
+  #tabs-btn { position: absolute; right: 16px; top: 0; }
   .sq {
     flex: 0 0 auto; width: 46px; height: 46px; border-radius: 23px; background: var(--card);
     display: grid; place-items: center;
@@ -162,10 +168,7 @@
 
 <div id="bar">
   <div id="dots"></div>
-  <form id="composer" autocomplete="off">
-    <input id="add" placeholder="Add item" enterkeyhint="send" aria-label="Add item">
-    <button type="button" id="tabs-btn" class="sq" aria-label="Show all lists"><span>1</span></button>
-  </form>
+  <button type="button" id="tabs-btn" class="sq" aria-label="Show all lists"><span>1</span></button>
 </div>
 
 <section id="overview" aria-label="All lists" aria-hidden="true">
@@ -180,6 +183,7 @@
 <div id="sheet" aria-hidden="true">
   <div class="panel">
     <div class="group">
+      <button data-act="theme">Appearance: <span id="theme-label">Auto</span></button>
       <button data-act="clear">Clear completed</button>
       <button data-act="delete" class="danger">Delete list</button>
     </div>
@@ -209,7 +213,7 @@
   const save = () => localStorage.setItem(KEY, JSON.stringify(state));
   const cur = () => state.lists[state.current];
 
-  const pager = $('#pager'), dots = $('#dots'), input = $('#add'), tabsBtn = $('#tabs-btn');
+  const pager = $('#pager'), dots = $('#dots'), tabsBtn = $('#tabs-btn');
   const overview = $('#overview'), grid = $('#grid'), sheet = $('#sheet'), toast = $('#toast');
 
   /* ---------- rendering ---------- */
@@ -221,7 +225,8 @@
     `<div class="head"><input class="title" value="${esc(l.title)}" placeholder="Untitled" enterkeyhint="done" aria-label="List name">` +
     `<button class="more" aria-label="List options">•••</button></div>` +
     `<ul class="items">${l.items.map(itemHTML).join('')}</ul>` +
-    (l.items.length ? '' : `<p class="empty">Nothing yet.</p>`);
+    `<div class="ghost"><span class="check"></span><input class="new" enterkeyhint="next" autocomplete="off" ` +
+    `aria-label="New item" placeholder="${l.items.length ? '' : 'Tap anywhere to add'}"></div>`;
 
   function renderAll() {
     pager.innerHTML = state.lists.map(l => `<section class="page" data-list="${l.id}">${pageInner(l)}</section>`).join('');
@@ -254,23 +259,25 @@
   addEventListener('resize', () => goTo(state.current, false));
 
   /* ---------- items ---------- */
-  $('#composer').addEventListener('submit', e => {
-    e.preventDefault();
-    const text = input.value.trim();
+  const listOf = el => state.lists.find(x => x.id === el.closest('.page').dataset.list);
+  const ghostOf = i => pager.children[i] && pager.children[i].querySelector('.new');
+  function addFrom(inp) {
+    const text = inp.value.trim();
     if (!text) return;
-    const l = cur();
-    l.items.push({ id: uid(), text, done: false });
-    save(); renderPage(l);
-    input.value = '';
-    const page = pager.children[state.current];
-    page.scrollTo({ top: page.scrollHeight, behavior: 'smooth' });
-  });
+    const l = listOf(inp), item = { id: uid(), text, done: false };
+    l.items.push(item); save();
+    inp.closest('.page').querySelector('.items').insertAdjacentHTML('beforeend', itemHTML(item));
+    inp.value = ''; inp.placeholder = '';
+    inp.scrollIntoView({ block: 'nearest' });
+  }
 
   pager.addEventListener('click', e => {
     const page = e.target.closest('.page'); if (!page) return;
-    const l = state.lists.find(x => x.id === page.dataset.list);
+    const l = listOf(page);
     if (e.target.closest('.more')) return openSheet();
-    const li = e.target.closest('li[data-item]'); if (!li) return;
+    if (e.target.closest('input')) return;
+    const li = e.target.closest('li[data-item]');
+    if (!li) return page.querySelector('.new').focus();
     const idx = l.items.findIndex(x => x.id === li.dataset.item);
     if (e.target.closest('.del')) { l.items.splice(idx, 1); save(); renderPage(l); return; }
     l.items[idx].done = !l.items[idx].done;
@@ -283,8 +290,15 @@
     l.title = e.target.value; save();
   });
   pager.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && e.target.classList.contains('title')) { e.preventDefault(); input.focus(); }
+    if (e.key !== 'Enter') return;
+    if (e.target.classList.contains('title')) { e.preventDefault(); e.target.closest('.page').querySelector('.new').focus(); }
+    else if (e.target.classList.contains('new')) {
+      e.preventDefault();
+      if (e.target.value.trim()) addFrom(e.target); else e.target.blur();
+    }
   });
+  // if you tap away mid-typing, keep what you wrote
+  pager.addEventListener('focusout', e => { if (e.target.classList.contains('new')) addFrom(e.target); });
 
   /* ---------- lists ---------- */
   function addList() {
@@ -327,9 +341,30 @@
   sheet.addEventListener('click', e => {
     const act = e.target.dataset.act;
     if (e.target === sheet || act === 'cancel') return closeSheet();
+    if (e.target.closest('[data-act="theme"]')) return cycleTheme();
     if (act === 'clear') { const l = cur(); l.items = l.items.filter(x => !x.done); save(); renderPage(l); closeSheet(); }
     if (act === 'delete') { closeSheet(); deleteList(state.current); }
   });
+
+  /* ---------- appearance ---------- */
+  const THEMES = ['auto', 'light', 'dark'];
+  let theme = THEMES.includes(localStorage.getItem('lists.theme')) ? localStorage.getItem('lists.theme') : 'auto';
+  function applyTheme() {
+    const root = document.documentElement;
+    if (theme === 'auto') delete root.dataset.theme; else root.dataset.theme = theme;
+    $('#theme-label').textContent = theme[0].toUpperCase() + theme.slice(1);
+    const dark = theme === 'dark' || (theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => {
+      if (theme === 'auto') m.content = m.media.includes('dark') ? '#000000' : '#ffffff';
+      else m.content = dark ? '#000000' : '#ffffff';
+    });
+  }
+  function cycleTheme() {
+    theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
+    localStorage.setItem('lists.theme', theme);
+    applyTheme();
+  }
+  applyTheme();
 
   /* ---------- overview (all lists) ---------- */
   function renderOverview() {
@@ -394,7 +429,7 @@
   /* ---------- start ---------- */
   renderAll();
   requestAnimationFrame(() => goTo(state.current, false));
-  if (location.hash === '#add') input.focus();
+  if (location.hash === '#add') ghostOf(state.current).focus();
   if (location.hash === '#all') openOverview();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
