@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Lists">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+<title>Lists</title>
+<script>(t => { if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; })(localStorage.getItem('lists.theme'));</script>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #111111; --muted: #9a9aa0; --line: #efeff1;
+    --card: #f5f5f6; --sheet: #ffffff; --shade: rgba(0,0,0,.25);
+    --kb: 0px;
+    color-scheme: light dark;
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] {
+    --bg: #000000; --fg: #f2f2f2; --muted: #6e6e73; --line: #1c1c1e;
+    --card: #141416; --sheet: #1c1c1e; --shade: rgba(0,0,0,.55); color-scheme: dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) { --bg: #000000; --fg: #f2f2f2; --muted: #6e6e73; --line: #1c1c1e;
+            --card: #141416; --sheet: #1c1c1e; --shade: rgba(0,0,0,.55); }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg);
+    font: 17px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    overscroll-behavior: none; -webkit-user-select: none; user-select: none;
+  }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  input { font: inherit; color: inherit; -webkit-user-select: text; user-select: text; }
+
+  /* ---- pages (one per list), swipe left/right ---- */
+  #pager {
+    position: fixed; inset: 0; display: flex;
+    overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory;
+    scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  #pager::-webkit-scrollbar { display: none; }
+  .page {
+    flex: 0 0 100%; height: 100%; overflow-y: auto; scroll-snap-align: start; scroll-snap-stop: always;
+    padding: calc(env(safe-area-inset-top) + 28px) 24px calc(var(--kb) + 120px);
+    cursor: text;
+  }
+  .head { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+  .title {
+    flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 0;
+    font-size: 32px; font-weight: 700; letter-spacing: -.02em;
+  }
+  .title::placeholder { color: var(--muted); }
+  .more, .theme { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; color: var(--muted); font-size: 22px; line-height: 1; display: grid; place-items: center; }
+  .theme svg { width: 22px; height: 22px; }
+  .head { gap: 4px; }
+  .phantom { cursor: default; }
+  .phantom .title { color: var(--muted); opacity: .6; }
+
+  .items { list-style: none; margin: 0; padding: 0; }
+  .items li {
+    display: flex; align-items: flex-start; gap: 14px; padding: 12px 0;
+    border-bottom: 1px solid var(--line); cursor: pointer;
+  }
+  .check {
+    flex: 0 0 auto; width: 20px; height: 20px; margin-top: 2px; border-radius: 50%;
+    border: 1.5px solid var(--muted); position: relative; transition: background .15s, border-color .15s;
+  }
+  .text { flex: 1; min-width: 0; overflow-wrap: anywhere; transition: color .15s; }
+  .del { flex: 0 0 auto; width: 24px; height: 24px; margin-top: -1px; color: var(--muted); font-size: 20px; visibility: hidden; }
+  li.done .check { background: var(--fg); border-color: var(--fg); }
+  li.done .check::after {
+    content: ""; position: absolute; left: 6px; top: 2.5px; width: 4px; height: 9px;
+    border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg);
+  }
+  li.done .text { color: var(--muted); text-decoration: line-through; }
+  li.done .del { visibility: visible; }
+  .ghost { display: flex; align-items: center; gap: 14px; padding: 12px 0; }
+  .ghost .check { opacity: .35; margin-top: 0; }
+  .ghost input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 0; }
+  .ghost input::placeholder { color: var(--muted); }
+
+  /* ---- bottom bar ---- */
+  #bar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; pointer-events: none;
+    display: flex; align-items: center; justify-content: center; height: 46px;
+    margin-bottom: calc(var(--kb) + max(env(safe-area-inset-bottom), 12px));
+  }
+  #bar > * { pointer-events: auto; }
+  #dots { display: flex; justify-content: center; gap: 6px; height: 6px; }
+  #dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); opacity: .35; transition: opacity .2s; }
+  #dots i.on { opacity: 1; }
+  #tabs-btn { position: absolute; right: 16px; top: 0; }
+  .sq {
+    flex: 0 0 auto; width: 46px; height: 46px; border-radius: 23px; background: var(--card);
+    display: grid; place-items: center;
+  }
+  #tabs-btn span {
+    min-width: 22px; height: 22px; padding: 0 4px; border: 1.75px solid var(--fg); border-radius: 6px;
+    font-size: 12px; font-weight: 600; line-height: 18.5px; text-align: center;
+  }
+
+  /* ---- all lists (tab overview) ---- */
+  #overview {
+    position: fixed; inset: 0; z-index: 10; background: var(--bg);
+    display: flex; flex-direction: column;
+    opacity: 0; transform: scale(1.08); pointer-events: none; transition: opacity .2s, transform .2s;
+  }
+  #overview.open { opacity: 1; transform: none; pointer-events: auto; }
+  #grid {
+    flex: 1; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-content: start;
+    padding: calc(env(safe-area-inset-top) + 20px) 16px 20px;
+  }
+  .card {
+    position: relative; aspect-ratio: 3 / 4; overflow: hidden; border-radius: 16px;
+    background: var(--card); padding: 14px 14px 10px; cursor: pointer;
+    outline: 2px solid transparent; outline-offset: 2px; touch-action: pan-y;
+    transition: transform .25s, opacity .25s;
+  }
+  .card.dragging { transition: none; }
+  .card.cur { outline-color: var(--fg); }
+  .card-title { font-weight: 700; font-size: 15px; margin-right: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card ul { list-style: none; margin: 8px 0 0; padding: 0; font-size: 12px; line-height: 1.55; }
+  .card li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card li.done { color: var(--muted); text-decoration: line-through; }
+  .card .n { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .card .x {
+    position: absolute; top: 9px; right: 9px; width: 26px; height: 26px; border-radius: 50%;
+    background: var(--bg); color: var(--muted); font-size: 16px; line-height: 1;
+  }
+  .card.new { display: grid; place-items: center; color: var(--muted); font-size: 40px; font-weight: 200; background: transparent; border: 1.5px dashed var(--line); }
+  #ov-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 24px calc(max(env(safe-area-inset-bottom), 12px) + 6px);
+  }
+  #ov-bar button { font-weight: 600; padding: 8px 0; }
+  #ov-bar .count { color: var(--muted); font-size: 14px; }
+
+  /* ---- action sheet ---- */
+  #sheet { position: fixed; inset: 0; z-index: 20; background: var(--shade); opacity: 0; pointer-events: none; transition: opacity .2s; }
+  #sheet.open { opacity: 1; pointer-events: auto; }
+  #sheet .panel {
+    position: absolute; left: 10px; right: 10px; bottom: calc(max(env(safe-area-inset-bottom), 10px));
+    transform: translateY(20px); transition: transform .2s;
+  }
+  #sheet.open .panel { transform: none; }
+  #sheet .group { background: var(--sheet); border-radius: 14px; overflow: hidden; margin-top: 8px; }
+  #sheet .group button { display: block; width: 100%; padding: 16px; text-align: center; border-top: 1px solid var(--line); }
+  #sheet .group button:first-child { border-top: 0; }
+  #sheet .danger { color: #ff3b30; }
+  #sheet .cancel { font-weight: 600; }
+
+  /* ---- toast ---- */
+  #toast {
+    position: fixed; left: 50%; z-index: 30; bottom: calc(var(--kb) + max(env(safe-area-inset-bottom), 12px) + 90px);
+    transform: translate(-50%, 12px); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
+    display: flex; gap: 16px; align-items: center; white-space: nowrap;
+    background: var(--fg); color: var(--bg); border-radius: 22px; padding: 10px 18px; font-size: 15px;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  #toast button { color: inherit; font-weight: 700; }
+  #toast.plain button { display: none; }
+</style>
+</head>
+<body>
+
+<main id="pager" aria-label="Lists"></main>
+
+<div id="bar">
+  <div id="dots"></div>
+  <button type="button" id="tabs-btn" class="sq" aria-label="Show all lists"><span>1</span></button>
+</div>
+
+<section id="overview" aria-label="All lists" aria-hidden="true">
+  <div id="grid"></div>
+  <div id="ov-bar">
+    <button id="ov-new">+ New</button>
+    <span class="count" id="ov-count"></span>
+    <button id="ov-done">Done</button>
+  </div>
+</section>
+
+<div id="sheet" aria-hidden="true">
+  <div class="panel">
+    <div class="group">
+      <button data-act="clear">Clear completed</button>
+      <button data-act="delete" class="danger">Delete list</button>
+    </div>
+    <div class="group"><button data-act="cancel" class="cancel">Cancel</button></div>
+  </div>
+</div>
+
+<div id="toast" role="status"><span></span><button>Undo</button></div>
+
+<script>
+(() => {
+  const KEY = 'lists.v1';
+  const uid = () => Math.random().toString(36).slice(2, 10);
+  const newList = (title = '') => ({ id: uid(), title, items: [] });
+  const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const $ = s => document.querySelector(s);
+
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(KEY));
+      if (s && Array.isArray(s.lists) && s.lists.length) return s;
+    } catch {}
+    return { lists: [newList()], current: 0 };
+  }
+  let state = load();
+  state.current = Math.min(Math.max(0, state.current | 0), state.lists.length - 1);
+  const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+  const cur = () => state.lists[state.current];
+
+  const pager = $('#pager'), dots = $('#dots'), tabsBtn = $('#tabs-btn');
+  const overview = $('#overview'), grid = $('#grid'), sheet = $('#sheet'), toast = $('#toast');
+
+  /* ---------- rendering ---------- */
+  const itemHTML = i =>
+    `<li data-item="${i.id}" class="${i.done ? 'done' : ''}"><span class="check"></span>` +
+    `<span class="text">${esc(i.text)}</span><button class="del" aria-label="Remove">×</button></li>`;
+
+  const pageInner = l =>
+    `<div class="head"><input class="title" value="${esc(l.title)}" placeholder="Untitled" enterkeyhint="done" aria-label="List name">` +
+    `<button class="theme" aria-label="Appearance">${themeIcon()}</button>` +
+    `<button class="more" aria-label="List options">•••</button></div>` +
+    `<ul class="items">${l.items.map(itemHTML).join('')}</ul>` +
+    `<div class="ghost"><span class="check"></span><input class="new" enterkeyhint="next" autocomplete="off" ` +
+    `aria-label="New item" placeholder="${l.items.length ? '' : 'Tap anywhere to add'}"></div>`;
+
+  const PHANTOM = `<section class="page phantom" aria-hidden="true"><div class="head"><div class="title">New list</div></div></section>`;
+  // Swiping past the last list makes a new one, unless the last list is still blank.
+  const blank = l => !l.title.trim() && !l.items.length;
+  function syncPhantom() {
+    const want = !blank(state.lists[state.lists.length - 1]);
+    const has = pager.lastElementChild && pager.lastElementChild.classList.contains('phantom');
+    if (want && !has) pager.insertAdjacentHTML('beforeend', PHANTOM);
+    if (!want && has) pager.lastElementChild.remove();
+  }
+  function renderAll() {
+    pager.innerHTML = state.lists.map(l => `<section class="page" data-list="${l.id}">${pageInner(l)}</section>`).join('');
+    syncPhantom();
+    renderChrome();
+    goTo(state.current, false);
+  }
+  function renderPage(l) {
+    const el = pager.querySelector(`[data-list="${l.id}"]`);
+    if (el) el.innerHTML = pageInner(l);
+  }
+  function renderChrome() {
+    const n = state.lists.length;
+    dots.innerHTML = n > 1 ? state.lists.map((_, i) => `<i class="${i === state.current ? 'on' : ''}"></i>`).join('') : '';
+    tabsBtn.firstElementChild.textContent = n;
+  }
+
+  /* ---------- paging ---------- */
+  function goTo(i, smooth = true) {
+    state.current = i;
+    pager.scrollTo({ left: i * pager.clientWidth, behavior: smooth ? 'smooth' : 'instant' });
+    renderChrome();
+    save();
+  }
+  let settle;
+  pager.addEventListener('scroll', () => {
+    const i = Math.round(pager.scrollLeft / pager.clientWidth);
+    if (i !== state.current && i >= 0 && i < state.lists.length) {
+      state.current = i; renderChrome(); save();
+    }
+    clearTimeout(settle);
+    settle = setTimeout(() => {
+      const at = pager.scrollLeft / pager.clientWidth;
+      if (Math.abs(at - state.lists.length) < 0.02 && pager.lastElementChild.classList.contains('phantom')) {
+        state.lists.push(newList());
+        state.current = state.lists.length - 1;
+        save(); renderAll();
+      }
+    }, 140);
+  }, { passive: true });
+  addEventListener('resize', () => goTo(state.current, false));
+
+  /* ---------- items ---------- */
+  const listOf = el => state.lists.find(x => x.id === el.closest('.page').dataset.list);
+  const ghostOf = i => pager.children[i] && pager.children[i].querySelector('.new');
+  function addFrom(inp) {
+    const text = inp.value.trim();
+    if (!text) return;
+    const l = listOf(inp), item = { id: uid(), text, done: false };
+    l.items.push(item); save(); syncPhantom();
+    inp.closest('.page').querySelector('.items').insertAdjacentHTML('beforeend', itemHTML(item));
+    inp.value = ''; inp.placeholder = '';
+    inp.scrollIntoView({ block: 'nearest' });
+  }
+
+  pager.addEventListener('click', e => {
+    const page = e.target.closest('.page'); if (!page || page.classList.contains('phantom')) return;
+    const l = listOf(page);
+    if (e.target.closest('.theme')) return cycleTheme();
+    if (e.target.closest('.more')) return openSheet();
+    if (e.target.closest('input')) return;
+    const li = e.target.closest('li[data-item]');
+    if (!li) return page.querySelector('.new').focus();
+    const idx = l.items.findIndex(x => x.id === li.dataset.item);
+    if (e.target.closest('.del')) { l.items.splice(idx, 1); save(); renderPage(l); syncPhantom(); return; }
+    l.items[idx].done = !l.items[idx].done;
+    li.classList.toggle('done', l.items[idx].done);
+    save();
+  });
+  pager.addEventListener('input', e => {
+    if (!e.target.classList.contains('title')) return;
+    const l = state.lists.find(x => x.id === e.target.closest('.page').dataset.list);
+    l.title = e.target.value; save(); syncPhantom();
+  });
+  pager.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    if (e.target.classList.contains('title')) { e.preventDefault(); e.target.closest('.page').querySelector('.new').focus(); }
+    else if (e.target.classList.contains('new')) {
+      e.preventDefault();
+      if (e.target.value.trim()) addFrom(e.target); else e.target.blur();
+    }
+  });
+  // if you tap away mid-typing, keep what you wrote
+  pager.addEventListener('focusout', e => { if (e.target.classList.contains('new')) addFrom(e.target); });
+
+  /* ---------- lists ---------- */
+  function addList() {
+    state.lists.push(newList());
+    save(); renderAll();
+    goTo(state.lists.length - 1, false);
+    closeOverview();
+    setTimeout(() => pager.children[state.current].querySelector('.title').focus(), 50);
+  }
+  let undo = null, toastTimer;
+  function deleteList(i) {
+    const [l] = state.lists.splice(i, 1);
+    const autoMade = !state.lists.length;
+    if (autoMade) state.lists.push(newList());
+    if (i < state.current || state.current >= state.lists.length) state.current = Math.max(0, state.current - 1);
+    save(); renderAll();
+    if (overview.classList.contains('open')) renderOverview();
+    undo = () => {
+      if (autoMade && state.lists.length === 1 && !state.lists[0].items.length && !state.lists[0].title) state.lists = [];
+      state.lists.splice(i, 0, l);
+      state.current = i;
+      save(); renderAll();
+      if (overview.classList.contains('open')) renderOverview();
+    };
+    showToast(`Deleted “${l.title || 'Untitled'}”`);
+  }
+  function showToast(msg, canUndo = true) {
+    if (!canUndo) undo = null;
+    toast.classList.toggle('plain', !canUndo);
+    toast.firstElementChild.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.classList.remove('show'); undo = null; }, canUndo ? 4500 : 1400);
+  }
+  toast.querySelector('button').addEventListener('click', () => {
+    if (undo) undo(); undo = null; toast.classList.remove('show');
+  });
+
+  /* ---------- sheet ---------- */
+  function openSheet() { document.activeElement.blur(); sheet.classList.add('open'); sheet.setAttribute('aria-hidden', 'false'); }
+  function closeSheet() { sheet.classList.remove('open'); sheet.setAttribute('aria-hidden', 'true'); }
+  sheet.addEventListener('click', e => {
+    const act = e.target.dataset.act;
+    if (e.target === sheet || act === 'cancel') return closeSheet();
+    if (act === 'clear') { const l = cur(); l.items = l.items.filter(x => !x.done); save(); renderPage(l); syncPhantom(); closeSheet(); }
+    if (act === 'delete') { closeSheet(); deleteList(state.current); }
+  });
+
+  /* ---------- appearance ---------- */
+  function themeIcon() {
+    const a = 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"';
+    if (theme === 'light') return `<svg viewBox="0 0 24 24" ${a}><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>`;
+    if (theme === 'dark') return `<svg viewBox="0 0 24 24" ${a}><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>`;
+    return `<svg viewBox="0 0 24 24" ${a}><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>`;
+  }
+  const THEMES = ['auto', 'light', 'dark'];
+  let theme = THEMES.includes(localStorage.getItem('lists.theme')) ? localStorage.getItem('lists.theme') : 'auto';
+  function applyTheme() {
+    const root = document.documentElement;
+    if (theme === 'auto') delete root.dataset.theme; else root.dataset.theme = theme;
+    document.querySelectorAll('.theme').forEach(b => { b.innerHTML = themeIcon(); b.setAttribute('aria-label', `Appearance: ${theme}`); });
+    const dark = theme === 'dark' || (theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => {
+      if (theme === 'auto') m.content = m.media.includes('dark') ? '#000000' : '#ffffff';
+      else m.content = dark ? '#000000' : '#ffffff';
+    });
+  }
+  function cycleTheme() {
+    theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
+    localStorage.setItem('lists.theme', theme);
+    applyTheme();
+    showToast({ auto: 'Auto · follows your phone', light: 'Light', dark: 'Dark' }[theme], false);
+  }
+  applyTheme();
+
+  /* ---------- overview (all lists) ---------- */
+  function renderOverview() {
+    grid.innerHTML = state.lists.map((l, i) => {
+      const shown = l.items.slice(0, 9);
+      return `<div class="card ${i === state.current ? 'cur' : ''}" data-i="${i}">` +
+        `<button class="x" data-del="${i}" aria-label="Delete list">×</button>` +
+        `<div class="card-title">${esc(l.title || 'Untitled')}</div>` +
+        `<ul>${shown.map(it => `<li class="${it.done ? 'done' : ''}">${esc(it.text)}</li>`).join('')}</ul>` +
+        (l.items.length > shown.length ? `<div class="n">+${l.items.length - shown.length} more</div>` : '') +
+        `</div>`;
+    }).join('') + `<button class="card new" aria-label="New list">+</button>`;
+    $('#ov-count').textContent = `${state.lists.length} list${state.lists.length === 1 ? '' : 's'}`;
+  }
+  function openOverview() {
+    document.activeElement.blur();
+    renderOverview();
+    overview.classList.add('open'); overview.setAttribute('aria-hidden', 'false');
+    const c = grid.querySelector('.card.cur'); if (c) c.scrollIntoView({ block: 'center' });
+  }
+  function closeOverview(i) {
+    if (typeof i === 'number') goTo(i, false);
+    overview.classList.remove('open'); overview.setAttribute('aria-hidden', 'true');
+  }
+  tabsBtn.addEventListener('click', openOverview);
+  $('#ov-done').addEventListener('click', () => closeOverview());
+  $('#ov-new').addEventListener('click', addList);
+  let drag = null, justDragged = false;
+  grid.addEventListener('pointerdown', e => {
+    const card = e.target.closest('.card[data-i]');
+    if (!card || e.target.closest('.x')) return;
+    drag = { card, x: e.clientX, y: e.clientY, dx: 0, on: false, id: e.pointerId };
+  });
+  grid.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.dx = e.clientX - drag.x;
+    if (!drag.on) {
+      if (Math.abs(drag.dx) < 8) return;
+      if (Math.abs(e.clientY - drag.y) > Math.abs(drag.dx)) { drag = null; return; }
+      drag.on = true; drag.card.classList.add('dragging');
+      try { drag.card.setPointerCapture(e.pointerId); } catch {}
+    }
+    drag.card.style.transform = `translateX(${drag.dx}px) rotate(${drag.dx / 40}deg)`;
+    drag.card.style.opacity = Math.max(0.2, 1 - Math.abs(drag.dx) / 300);
+  });
+  function endDrag() {
+    if (!drag) return;
+    const { card, dx, on } = drag; drag = null;
+    if (!on) return;
+    justDragged = true; setTimeout(() => justDragged = false, 50);
+    card.classList.remove('dragging');
+    if (Math.abs(dx) > card.offsetWidth * 0.4) {
+      card.style.transform = `translateX(${Math.sign(dx) * innerWidth}px)`;
+      card.style.opacity = 0;
+      setTimeout(() => deleteList(+card.dataset.i), 200);
+    } else {
+      card.style.transform = ''; card.style.opacity = '';
+    }
+  }
+  grid.addEventListener('pointerup', endDrag);
+  grid.addEventListener('pointercancel', endDrag);
+  grid.addEventListener('click', e => {
+    if (justDragged) return;
+    const del = e.target.closest('[data-del]');
+    if (del) return deleteList(+del.dataset.del);
+    if (e.target.closest('.new')) return addList();
+    const card = e.target.closest('.card');
+    if (card) closeOverview(+card.dataset.i);
+  });
+
+  /* ---------- pinch in = all lists, pinch out = back ---------- */
+  let pinch = null;
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  document.addEventListener('touchstart', e => {
+    if (e.touches.length === 2) pinch = { d: dist(e.touches), open: overview.classList.contains('open') };
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    const r = dist(e.touches) / pinch.d;
+    if (!pinch.open && r < 0.72) { openOverview(); pinch = null; }
+    else if (pinch.open && r > 1.35) { closeOverview(); pinch = null; }
+  }, { passive: false });
+  document.addEventListener('touchend', e => { if (e.touches.length < 2) pinch = null; });
+  document.addEventListener('gesturestart', e => e.preventDefault());
+
+  /* ---------- keep the bar above the keyboard ---------- */
+  if (window.visualViewport) {
+    const fit = () => {
+      const off = innerHeight - visualViewport.height - visualViewport.offsetTop;
+      document.documentElement.style.setProperty('--kb', Math.max(0, off) + 'px');
+    };
+    visualViewport.addEventListener('resize', fit);
+    visualViewport.addEventListener('scroll', fit);
+  }
+
+  /* ---------- start ---------- */
+  renderAll();
+  requestAnimationFrame(() => goTo(state.current, false));
+  if (location.hash === '#add') ghostOf(state.current).focus();
+  if (location.hash === '#all') openOverview();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
