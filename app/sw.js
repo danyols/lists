@@ -1,6 +1,6 @@
 // Network first, so updates show up right away; falls back to cache when offline.
-const CACHE = 'lists-v3';
-const SHELL = ['./', './index.html', './manifest.webmanifest', '../icons/icon.svg',
+const CACHE = 'lists-v4';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './config.js', './sync.js', '../icons/icon.svg',
                '../icons/icon-192.png', '../icons/icon-512.png', '../icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

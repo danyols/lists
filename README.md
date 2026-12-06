@@ -9,7 +9,7 @@ A tiny, minimal list app for getting thoughts down fast. Install it to your home
 - **Appearance** – the button at the top right cycles Auto / Light / Dark.
 - **List options (•••)** – Clear completed, Delete list.
 
-Your lists are saved on the device (localStorage). Nothing is sent anywhere.
+Your lists are saved on the device. If sync is set up (below), people can sign in with their email to see their lists on every device.
 
 ## Install on iPhone
 1. Open the site in Safari.
@@ -28,6 +28,32 @@ python3 -m http.server
 ```
 Then open http://localhost:8000 (landing page) or http://localhost:8000/app/ (the app).
 
+## Sync across devices (optional)
+
+Sync uses [Supabase](https://supabase.com) for the database and email sign-in. Until it's set up, the app works without accounts and the cloud button is hidden.
+
+**How it works**
+- People sign in from the cloud button in the all-lists view: they enter their email, get a 6-digit code, and type it in. There are no passwords.
+  A code is used instead of a link because, on iPhone, a home-screen app keeps its storage separate from Safari, so a link would sign in the wrong place.
+- Each device keeps a full copy, so the app stays instant and works offline. Changes upload in the background, and other devices get them live (or the next time the app is opened).
+- Each list is one row in the `lists` table. If the same list is edited on two devices while both are offline, the newer edit wins.
+- On first sign-in, the lists already on that device are added to the account. Signing out removes them from the device; they stay in the account.
+
+**Where data is stored**
+- Email addresses: Supabase Auth, in your Supabase project.
+- Lists: the `lists` table in your project's Postgres database (`supabase/schema.sql`).
+- Row-level security means a signed-in person can only read and write their own rows.
+  It is **not** end-to-end encrypted: whoever owns the Supabase project can see the data in the dashboard.
+
+**Setup**
+1. Create a free project at supabase.com and pick a region near your users.
+2. **SQL Editor** → paste `supabase/schema.sql` → **Run**.
+3. **Authentication → Emails → Templates**: in both **Magic link** and **Confirm signup**, make the email show the code, for example:
+   `<h2>Your Lists code</h2><p>{{ .Token }}</p>`
+4. **Authentication → Emails → SMTP settings**: connect an email service (for example Resend or Postmark). Supabase's built-in sender only delivers to your own team's addresses and is heavily rate-limited, so other people won't get codes without this.
+5. **Project Settings → API**: copy the **Project URL** and the **anon / publishable key** into `app/config.js`. That key is safe to publish; never put the `service_role` / secret key in the app.
+
+Free tier notes: projects pause after a week with no activity (unpause in the dashboard), and the database holds 500 MB, which is a very large number of lists.
+
 ## Roadmap
 - Reminders (push notifications for home-screen web apps, iOS 16.4+, needs a small server to schedule them)
-- Sync between devices

@@ -31,6 +31,7 @@
             --card: #141416; --sheet: #1c1c1e; --shade: rgba(0,0,0,.55); }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
   html, body {
     margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg);
     font: 17px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
@@ -113,9 +114,17 @@
     opacity: 0; transform: scale(1.08); pointer-events: none; transition: opacity .2s, transform .2s;
   }
   #overview.open { opacity: 1; transform: none; pointer-events: auto; }
+  #ov-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: calc(env(safe-area-inset-top) + 12px) 16px 4px 20px;
+  }
+  #ov-head h2 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+  #acct-btn { width: 40px; height: 40px; border-radius: 50%; color: var(--muted); display: grid; place-items: center; }
+  #acct-btn svg { width: 24px; height: 24px; }
+  #acct-btn.on { color: var(--fg); }
   #grid {
     flex: 1; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-content: start;
-    padding: calc(env(safe-area-inset-top) + 20px) 16px 20px;
+    padding: 12px 16px 20px;
   }
   .card {
     position: relative; aspect-ratio: 3 / 4; overflow: hidden; border-radius: 16px;
@@ -156,6 +165,31 @@
   #sheet .danger { color: #ff3b30; }
   #sheet .cancel { font-weight: 600; }
 
+  /* ---- account sheet ---- */
+  #acct { position: fixed; inset: 0; z-index: 20; background: var(--shade); opacity: 0; pointer-events: none; transition: opacity .2s; }
+  #acct.open { opacity: 1; pointer-events: auto; }
+  #acct .panel {
+    position: absolute; left: 10px; right: 10px; max-width: 460px; margin: 0 auto;
+    bottom: calc(var(--kb) + max(env(safe-area-inset-bottom), 10px));
+    transform: translateY(20px); transition: transform .2s;
+  }
+  #acct.open .panel { transform: none; }
+  #acct .box { background: var(--sheet); border-radius: 14px; padding: 22px 20px 18px; }
+  #acct h3 { margin: 0 0 6px; font-size: 19px; }
+  #acct p { margin: 0 0 16px; color: var(--muted); font-size: 15px; }
+  #acct p b { color: var(--fg); font-weight: 600; }
+  #acct input {
+    display: block; width: 100%; height: 48px; padding: 0 16px; margin-bottom: 10px;
+    border: 0; outline: 0; border-radius: 12px; background: var(--card);
+  }
+  #acct input.code { letter-spacing: .3em; font-size: 22px; text-align: center; }
+  #acct .primary { display: block; width: 100%; height: 48px; border-radius: 12px; background: var(--fg); color: var(--bg); font-weight: 600; }
+  #acct .primary:disabled { opacity: .5; }
+  #acct .link { display: block; margin: 12px auto 0; color: var(--muted); font-size: 15px; }
+  #acct .danger-btn { display: block; width: 100%; height: 48px; border-radius: 12px; background: var(--card); color: #ff3b30; font-weight: 600; }
+  #acct .err { color: #ff3b30; font-size: 14px; margin: 10px 0 0; min-height: 0; }
+  #acct .close { display: block; width: 100%; margin-top: 8px; padding: 16px; background: var(--sheet); border-radius: 14px; font-weight: 600; }
+
   /* ---- toast ---- */
   #toast {
     position: fixed; left: 50%; z-index: 30; bottom: calc(var(--kb) + max(env(safe-area-inset-bottom), 12px) + 90px);
@@ -178,6 +212,7 @@
 </div>
 
 <section id="overview" aria-label="All lists" aria-hidden="true">
+  <div id="ov-head"><h2>Lists</h2><button id="acct-btn" hidden aria-label="Sync"></button></div>
   <div id="grid"></div>
   <div id="ov-bar">
     <button id="ov-new">+ New</button>
@@ -196,27 +231,47 @@
   </div>
 </div>
 
+<div id="acct" aria-hidden="true">
+  <div class="panel"><div class="box" id="acct-box"></div><button class="close" id="acct-close">Close</button></div>
+</div>
+
 <div id="toast" role="status"><span></span><button>Undo</button></div>
 
+<script src="config.js"></script>
+<script src="sync.js"></script>
 <script>
 (() => {
   const KEY = 'lists.v1';
   const uid = () => Math.random().toString(36).slice(2, 10);
-  const newList = (title = '') => ({ id: uid(), title, items: [] });
+  const newList = (pos = 0) => ({ id: uid(), title: '', items: [], pos, updatedAt: Date.now() });
   const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const $ = s => document.querySelector(s);
 
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(KEY));
-      if (s && Array.isArray(s.lists) && s.lists.length) return s;
+      if (s && Array.isArray(s.lists) && s.lists.length) {
+        s.lists.forEach((l, i) => { if (l.pos == null) l.pos = i; if (!l.updatedAt) l.updatedAt = Date.now(); });
+        s.dirty = s.dirty || {}; s.tombs = s.tombs || {};
+        return s;
+      }
     } catch {}
-    return { lists: [newList()], current: 0 };
+    return fresh();
   }
+  const fresh = () => ({ lists: [newList()], current: 0, dirty: {}, tombs: {} });
   let state = load();
   state.current = Math.min(Math.max(0, state.current | 0), state.lists.length - 1);
   const save = () => localStorage.setItem(KEY, JSON.stringify(state));
   const cur = () => state.lists[state.current];
+  const nextPos = () => state.lists.reduce((m, l) => Math.max(m, l.pos || 0), -1) + 1;
+  let sync = null;
+  // Call after the person changes a list: saves it and queues it for syncing.
+  function edited(...ls) {
+    for (const l of ls) { l.updatedAt = Date.now(); state.dirty[l.id] = 1; }
+    save();
+    if (sync) sync.changed();
+  }
+  function tomb(l) { state.tombs[l.id] = Date.now(); state.dirty[l.id] = 1; }
 
   const pager = $('#pager'), dots = $('#dots'), tabsBtn = $('#tabs-btn');
   const overview = $('#overview'), grid = $('#grid'), sheet = $('#sheet'), toast = $('#toast');
@@ -276,9 +331,10 @@
     settle = setTimeout(() => {
       const at = pager.scrollLeft / pager.clientWidth;
       if (Math.abs(at - state.lists.length) < 0.02 && pager.lastElementChild.classList.contains('phantom')) {
-        state.lists.push(newList());
+        const l = newList(nextPos());
+        state.lists.push(l);
         state.current = state.lists.length - 1;
-        save(); renderAll();
+        edited(l); renderAll();
       }
     }, 140);
   }, { passive: true });
@@ -291,7 +347,7 @@
     const text = inp.value.trim();
     if (!text) return;
     const l = listOf(inp), item = { id: uid(), text, done: false };
-    l.items.push(item); save(); syncPhantom();
+    l.items.push(item); edited(l); syncPhantom();
     inp.closest('.page').querySelector('.items').insertAdjacentHTML('beforeend', itemHTML(item));
     inp.value = ''; inp.placeholder = '';
     inp.scrollIntoView({ block: 'nearest' });
@@ -306,15 +362,15 @@
     const li = e.target.closest('li[data-item]');
     if (!li) return page.querySelector('.new').focus();
     const idx = l.items.findIndex(x => x.id === li.dataset.item);
-    if (e.target.closest('.del')) { l.items.splice(idx, 1); save(); renderPage(l); syncPhantom(); return; }
+    if (e.target.closest('.del')) { l.items.splice(idx, 1); edited(l); renderPage(l); syncPhantom(); return; }
     l.items[idx].done = !l.items[idx].done;
     li.classList.toggle('done', l.items[idx].done);
-    save();
+    edited(l);
   });
   pager.addEventListener('input', e => {
     if (!e.target.classList.contains('title')) return;
     const l = state.lists.find(x => x.id === e.target.closest('.page').dataset.list);
-    l.title = e.target.value; save(); syncPhantom();
+    l.title = e.target.value; edited(l); syncPhantom();
   });
   pager.addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
@@ -329,8 +385,9 @@
 
   /* ---------- lists ---------- */
   function addList() {
-    state.lists.push(newList());
-    save(); renderAll();
+    const l = newList(nextPos());
+    state.lists.push(l);
+    edited(l); renderAll();
     goTo(state.lists.length - 1, false);
     closeOverview();
     setTimeout(() => pager.children[state.current].querySelector('.title').focus(), 50);
@@ -338,16 +395,18 @@
   let undo = null, toastTimer;
   function deleteList(i) {
     const [l] = state.lists.splice(i, 1);
+    tomb(l);
     const autoMade = !state.lists.length;
-    if (autoMade) state.lists.push(newList());
+    if (autoMade) { const n = newList(nextPos()); state.lists.push(n); state.dirty[n.id] = 1; }
     if (i < state.current || state.current >= state.lists.length) state.current = Math.max(0, state.current - 1);
-    save(); renderAll();
+    edited(); renderAll();
     if (overview.classList.contains('open')) renderOverview();
     undo = () => {
-      if (autoMade && state.lists.length === 1 && !state.lists[0].items.length && !state.lists[0].title) state.lists = [];
+      if (autoMade && state.lists.length === 1 && blank(state.lists[0])) { tomb(state.lists[0]); state.lists = []; }
+      delete state.tombs[l.id];
       state.lists.splice(i, 0, l);
       state.current = i;
-      save(); renderAll();
+      edited(l); renderAll();
       if (overview.classList.contains('open')) renderOverview();
     };
     showToast(`Deleted “${l.title || 'Untitled'}”`);
@@ -370,7 +429,7 @@
   sheet.addEventListener('click', e => {
     const act = e.target.dataset.act;
     if (e.target === sheet || act === 'cancel') return closeSheet();
-    if (act === 'clear') { const l = cur(); l.items = l.items.filter(x => !x.done); save(); renderPage(l); syncPhantom(); closeSheet(); }
+    if (act === 'clear') { const l = cur(); l.items = l.items.filter(x => !x.done); edited(l); renderPage(l); syncPhantom(); closeSheet(); }
     if (act === 'delete') { closeSheet(); deleteList(state.current); }
   });
 
@@ -495,6 +554,98 @@
     visualViewport.addEventListener('resize', fit);
     visualViewport.addEventListener('scroll', fit);
   }
+
+  /* ---------- sync ---------- */
+  // Don't redraw under someone's fingers: if they're typing, wait until they stop.
+  let pendingRefresh = false;
+  function refresh() {
+    const a = document.activeElement;
+    if (a && a.tagName === 'INPUT' && pager.contains(a)) { pendingRefresh = true; return; }
+    pendingRefresh = false;
+    if (!state.lists.length) state.lists.push(newList(0));
+    renderAll();
+    if (overview.classList.contains('open')) renderOverview();
+  }
+  pager.addEventListener('focusout', () => setTimeout(() => { if (pendingRefresh) refresh(); }, 0));
+
+  const acct = $('#acct'), acctBox = $('#acct-box'), acctBtn = $('#acct-btn');
+  const CLOUD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.4 9.1 4.75 4.75 0 0 0 7 18.5z"/>';
+  const cloudIcon = on => CLOUD + (on ? '<path d="M9.5 13.6l1.9 1.9 3.6-3.8"/>' : '') + '</svg>';
+  let step = 'email', pendingEmail = '', acctErr = '';
+
+  function when(t) {
+    const s = Math.round((Date.now() - t) / 1000);
+    return s < 10 ? 'just now' : s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  }
+  function renderAcct() {
+    const st = sync ? sync.status() : { available: false };
+    acctBtn.hidden = !st.available;
+    acctBtn.classList.toggle('on', !!st.email);
+    acctBtn.innerHTML = cloudIcon(!!st.email);
+    acctBtn.setAttribute('aria-label', st.email ? 'Sync is on' : 'Sync across devices');
+    if (!acct.classList.contains('open')) return;
+    const err = acctErr ? `<p class="err">${esc(acctErr)}</p>` : '';
+    if (st.email) {
+      const line = { syncing: 'Syncing…', synced: `Synced ${when(st.lastSync)}`, offline: 'Offline. Changes will sync when you’re back online.',
+                     error: `Couldn’t sync: ${esc(st.error)}` }[st.phase] || '';
+      acctBox.innerHTML = `<h3>Sync is on</h3><p>Signed in as <b>${esc(st.email)}</b><br>${line}</p>` +
+        `<button class="danger-btn" data-a="out">Sign out</button>${err}`;
+    } else if (step === 'code') {
+      acctBox.innerHTML = `<h3>Check your email</h3><p>Enter the code we sent to <b>${esc(pendingEmail)}</b>.</p>` +
+        `<form data-f="code"><input class="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="••••••" required>` +
+        `<button class="primary">Sign in</button></form>${err}<button class="link" data-a="back">Use a different email</button>`;
+    } else {
+      acctBox.innerHTML = `<h3>Sync across devices</h3><p>Sign in with your email to see your lists on your phone, computer, anywhere. We’ll send you a code, no password needed.</p>` +
+        `<form data-f="email"><input name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" value="${esc(pendingEmail)}" required>` +
+        `<button class="primary">Send code</button></form>${err}`;
+    }
+  }
+  function openAcct() { acctErr = ''; acct.classList.add('open'); acct.setAttribute('aria-hidden', 'false'); renderAcct(); }
+  function closeAcct() { acct.classList.remove('open'); acct.setAttribute('aria-hidden', 'true'); document.activeElement.blur(); }
+  acctBtn.addEventListener('click', openAcct);
+  $('#acct-close').addEventListener('click', closeAcct);
+  acct.addEventListener('click', async e => {
+    if (e.target === acct) return closeAcct();
+    const a = e.target.closest('[data-a]'); if (!a) return;
+    if (a.dataset.a === 'back') { step = 'email'; acctErr = ''; renderAcct(); }
+    if (a.dataset.a === 'out') {
+      const n = sync.status().unsynced;
+      if (n && !confirm('Some changes haven’t synced yet and will be lost. Sign out anyway?')) return;
+      await sync.signOut(); step = 'email'; pendingEmail = ''; closeAcct();
+      showToast('Signed out', false);
+    }
+  });
+  acct.addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target, btn = f.querySelector('button');
+    btn.disabled = true; acctErr = '';
+    try {
+      if (f.dataset.f === 'email') {
+        pendingEmail = f.email.value.trim();
+        await sync.sendCode(pendingEmail);
+        step = 'code';
+      } else {
+        await sync.verify(pendingEmail, f.code.value.replace(/\s/g, ''));
+        step = 'email';
+        closeAcct(); showToast('Sync is on', false);
+      }
+    } catch (err) { acctErr = (err && err.message) || 'Something went wrong'; }
+    renderAcct();
+    const next = acct.querySelector('input'); if (next && acct.classList.contains('open')) next.focus();
+  });
+
+  if (window.ListsSync) {
+    sync = ListsSync.createSync(window.LISTS_CONFIG, {
+      getState: () => state,
+      save,
+      refresh,
+      onStatus: renderAcct,
+      signedOut() {      // signing out removes the lists from this device; they stay in the account
+        state = fresh(); save(); refresh();
+      },
+    });
+  }
+  renderAcct();
 
   /* ---------- start ---------- */
   renderAll();

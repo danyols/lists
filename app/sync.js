@@ -1,0 +1,168 @@
+// Optional sync across devices, using Supabase (database + email sign-in).
+//
+// The app always works from the copy in localStorage. When someone is signed in,
+// lists they change are uploaded, and changes from their other devices are merged in.
+// Each list is one row. If the same list changed on two devices, the newer one wins.
+(function () {
+  const CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js';
+  const COLS = 'id,title,items,pos,deleted,updated_at';
+
+  // Merge rows from the server into local state. Returns true if anything changed.
+  // dropBlanks: on first sign-in, drop this device's empty "Untitled" lists if the
+  // account already has lists, so they don't pile up.
+  function merge(state, rows, { dropBlanks = false } = {}) {
+    const curId = state.lists[state.current] && state.lists[state.current].id;
+    let changed = false;
+    for (const r of rows) {
+      const i = state.lists.findIndex(l => l.id === r.id);
+      const local = i >= 0 ? state.lists[i] : null;
+      const tomb = state.tombs[r.id];
+      if (r.deleted) {
+        if (local && (local.updatedAt || 0) <= r.updated_at) {
+          state.lists.splice(i, 1); delete state.dirty[r.id]; changed = true;
+        }
+        if (!local && !(tomb >= r.updated_at)) { state.tombs[r.id] = r.updated_at; delete state.dirty[r.id]; }
+        continue;
+      }
+      if (tomb >= r.updated_at) continue;                  // deleted here after that edit
+      const remote = { id: r.id, title: r.title || '', items: r.items || [], pos: r.pos, updatedAt: r.updated_at };
+      if (!local) {
+        delete state.tombs[r.id];
+        state.lists.push(remote); changed = true;
+      } else if (r.updated_at > (local.updatedAt || 0)) {
+        Object.assign(local, remote); delete state.dirty[r.id]; changed = true;
+      }
+    }
+    if (dropBlanks && rows.some(r => !r.deleted)) {
+      const keep = state.lists.filter(l => l.title.trim() || l.items.length);
+      if (keep.length && keep.length < state.lists.length) {
+        for (const l of state.lists) if (!keep.includes(l)) { delete state.dirty[l.id]; }
+        state.lists = keep; changed = true;
+      }
+    }
+    if (changed) {
+      state.lists.sort((a, b) => (a.pos || 0) - (b.pos || 0));
+      const j = state.lists.findIndex(l => l.id === curId);
+      state.current = j >= 0 ? j : Math.min(state.current, state.lists.length - 1);
+    }
+    return changed;
+  }
+
+  const loadScript = src => new Promise((ok, fail) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = ok; s.onerror = fail;
+    document.head.appendChild(s);
+  });
+
+  // app: { getState(), save(), refresh(), onStatus(), signedOut() }
+  function createSync(cfg, app) {
+    let sb = null, user = null, channel = null;
+    let busy = false, again = false, timer = null, first = false;
+    let phase = 'idle', lastError = '', lastSync = 0;
+
+    const status = () => ({
+      available: !!sb,
+      email: user ? user.email : null,
+      phase: !user ? 'signed-out' : !navigator.onLine ? 'offline' : phase,
+      error: lastError, lastSync,
+      unsynced: Object.keys(app.getState().dirty || {}).length,
+    });
+    const report = () => app.onStatus(status());
+
+    function subscribe() {
+      if (channel) { sb.removeChannel(channel); channel = null; }
+      if (!user) return;
+      channel = sb.channel('lists-' + user.id)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'lists', filter: 'user_id=eq.' + user.id }, p => {
+          if (p.new && p.new.id && merge(app.getState(), [p.new])) { app.save(); app.refresh(); }
+        })
+        .subscribe();
+    }
+
+    function setUser(u) {
+      if ((u && u.id) === (user && user.id)) return;
+      user = u || null;
+      subscribe();
+      report();
+      if (user) syncNow();
+    }
+
+    async function pull() {
+      const { data, error } = await sb.from('lists').select(COLS);
+      if (error) throw error;
+      const opts = { dropBlanks: first }; first = false;
+      if (merge(app.getState(), data || [], opts)) { app.save(); app.refresh(); }
+    }
+
+    async function push() {
+      const s = app.getState();
+      const ids = Object.keys(s.dirty);
+      if (!ids.length) return;
+      const rows = ids.map(id => {
+        const l = s.lists.find(x => x.id === id);
+        return l
+          ? { user_id: user.id, id, title: l.title, items: l.items, pos: l.pos || 0, deleted: false, updated_at: l.updatedAt }
+          : { user_id: user.id, id, title: '', items: [], pos: 0, deleted: true, updated_at: s.tombs[id] || Date.now() };
+      });
+      const { error } = await sb.from('lists').upsert(rows, { onConflict: 'user_id,id' });
+      if (error) throw error;
+      const now = app.getState();
+      for (const r of rows) {          // only clear what didn't change again while uploading
+        const l = now.lists.find(x => x.id === r.id);
+        if ((l ? l.updatedAt : now.tombs[r.id]) === r.updated_at) delete now.dirty[r.id];
+      }
+      app.save();
+    }
+
+    async function syncNow() {
+      if (!user || !navigator.onLine) return report();
+      if (busy) { again = true; return; }
+      busy = true; phase = 'syncing'; report();
+      try { await pull(); await push(); lastSync = Date.now(); lastError = ''; phase = 'synced'; }
+      catch (e) { lastError = (e && e.message) || 'Something went wrong'; phase = 'error'; }
+      busy = false; report();
+      if (again) { again = false; syncNow(); }
+    }
+
+    const ready = (async () => {
+      if (!cfg || !cfg.supabaseUrl || !cfg.supabaseAnonKey) return false;
+      if (!window.supabase) { try { await loadScript(CDN); } catch { return false; } }
+      sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'lists.auth' },
+      });
+      const { data } = await sb.auth.getSession();
+      sb.auth.onAuthStateChange((_e, session) => setUser(session && session.user));
+      setUser(data && data.session && data.session.user);
+      addEventListener('online', syncNow);
+      addEventListener('offline', report);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
+      report();
+      return true;
+    })();
+
+    return {
+      ready, status, syncNow,
+      changed() { if (!user) return; clearTimeout(timer); timer = setTimeout(syncNow, 600); },
+      async sendCode(email) {
+        const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+        if (error) throw error;
+      },
+      async verify(email, token) {
+        // Everything on this device gets uploaded to the account on first sign-in.
+        const s = app.getState();
+        s.lists.forEach(l => { s.dirty[l.id] = 1; });
+        Object.keys(s.tombs).forEach(id => { s.dirty[id] = 1; });
+        first = true;
+        const { error } = await sb.auth.verifyOtp({ email, token, type: 'email' });
+        if (error) { first = false; throw error; }
+      },
+      async signOut() {
+        await sb.auth.signOut();
+        setUser(null);
+        app.signedOut();
+      },
+    };
+  }
+
+  window.ListsSync = { merge, createSync };
+})();
