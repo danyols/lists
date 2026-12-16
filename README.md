@@ -37,8 +37,9 @@ Then open http://localhost:8000 (landing page) or http://localhost:8000/app/ (th
 Sync uses [Supabase](https://supabase.com) for the database and email sign-in. Until it's set up, the app works without accounts and the cloud button is hidden.
 
 **How it works**
-- People sign in from the cloud button in the all-lists view: they enter their email, get a 6-digit code, and type it in. There are no passwords.
-  A code is used instead of a link because, on iPhone, a home-screen app keeps its storage separate from Safari, so a link would sign in the wrong place.
+- People sign in from the cloud button in the all-lists view: they enter their email and get an email. There are no passwords.
+  They can type the 6-digit code from it, or paste the sign-in link from it into the app. Clicking the link also works on a computer.
+  On iPhone, tapping the link would open Safari, which keeps its storage separate from the home-screen app, so copy the link and paste it into the app instead.
 - Each device keeps a full copy, so the app stays instant and works offline. Changes upload in the background, and other devices get them live (or the next time the app is opened).
 - Each list is one row in the `lists` table. If the same list is edited on two devices while both are offline, the newer edit wins.
 - On sign-in, if the device has lists from while it was signed out, the app asks before adding them to the account ("Don't add" removes them from the device, with Undo). Nothing uploads until they choose. Signing out removes lists from the device; they stay in the account.
@@ -52,10 +53,11 @@ Sync uses [Supabase](https://supabase.com) for the database and email sign-in. U
 **Setup**
 1. Create a free project at supabase.com and pick a region near your users.
 2. **SQL Editor** → paste `supabase/schema.sql` → **Run**.
-3. **Authentication → Emails → Templates**: in both **Magic link** and **Confirm signup**, make the email show the code, for example:
+3. **Authentication → URL Configuration**: set **Site URL** to `https://danyols.github.io/lists/app/`, and add the same address under **Redirect URLs**. This is where the emailed sign-in link sends people.
+4. Optional, for 6-digit codes. Supabase only lets you edit templates after step 5. **Authentication → Emails → Templates**: in both **Magic link** and **Confirm signup**, make the email show the code, for example:
    `<h2>Your Lists code</h2><p>{{ .Token }}</p>`
-4. **Authentication → Emails → SMTP settings**: connect an email service (for example Resend or Postmark). Supabase's built-in sender only delivers to your own team's addresses and is heavily rate-limited, so other people won't get codes without this.
-5. **Project Settings → API**: copy the **Project URL** and the **anon / publishable key** into `app/config.js`. That key is safe to publish; never put the `service_role` / secret key in the app.
+5. **Authentication → Emails → SMTP settings**: connect an email service (for example Resend or Postmark). Supabase's built-in sender only delivers to your own team's addresses and is heavily rate-limited, so other people won't get codes without this.
+6. **Project Settings → API**: copy the **Project URL** and the **anon / publishable key** into `app/config.js`. That key is safe to publish; never put the `service_role` / secret key in the app.
 
 Free tier notes: projects pause after a week with no activity (unpause in the dashboard), and the database holds 500 MB, which is a very large number of lists.
 

@@ -599,8 +599,8 @@
       acctBox.innerHTML = `<h3>Sync is on</h3><p>Signed in as <b>${esc(st.email)}</b><br>${line}</p>` +
         `<button class="danger-btn" data-a="out">Sign out</button>${err}`;
     } else if (step === 'code') {
-      acctBox.innerHTML = `<h3>Check your email</h3><p>Enter the code we sent to <b>${esc(pendingEmail)}</b>.</p>` +
-        `<form data-f="code"><input class="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="••••••" required>` +
+      acctBox.innerHTML = `<h3>Check your email</h3><p>We sent an email to <b>${esc(pendingEmail)}</b>. Enter the code from it, or paste its sign-in link here (press and hold the link, then Copy Link).</p>` +
+        `<form data-f="code"><input name="code" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Code or link" required>` +
         `<button class="primary">Sign in</button></form>${err}<button class="link" data-a="back">Use a different email</button>`;
     } else {
       acctBox.innerHTML = `<h3>Sync across devices</h3><p>Sign in with your email to see your lists on your phone, computer, anywhere. We’ll send you a code, no password needed.</p>` +
@@ -649,7 +649,7 @@
         await sync.sendCode(pendingEmail);
         step = 'code';
       } else {
-        const ask = await sync.verify(pendingEmail, f.code.value.replace(/\s/g, ''));
+        const ask = await sync.verify(pendingEmail, f.code.value);
         step = 'email';
         if (!ask) { closeAcct(); showToast('Sync is on', false); }
       }

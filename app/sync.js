@@ -83,6 +83,16 @@
     function setUser(u) {
       if ((u && u.id) === (user && user.id)) return;
       user = u || null;
+      const s = app.getState();
+      if (user && s.account !== user.id) {
+        // This device's lists don't belong to this account yet. Never upload them without asking:
+        // if there are any, sync pauses until the app calls adopt(true) (add them) or adopt(false).
+        s.dirty = {}; s.tombs = {};
+        s.choosing = s.lists.some(l => l.title.trim() || l.items.length);
+        if (!s.choosing) s.account = user.id;
+        first = true;
+        app.save();
+      }
       subscribe();
       report();
       if (user) syncNow();
@@ -130,7 +140,7 @@
       if (!cfg || !cfg.supabaseUrl || !cfg.supabaseAnonKey) return false;
       if (!window.supabase) { try { await loadScript(LIB); } catch { return false; } }
       sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
-        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'lists.auth' },
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'lists.auth' },
       });
       const { data } = await sb.auth.getSession();
       sb.auth.onAuthStateChange((_e, session) => setUser(session && session.user));
@@ -146,24 +156,28 @@
       ready, status, syncNow,
       changed() { if (!user) return; clearTimeout(timer); timer = setTimeout(syncNow, 600); },
       async sendCode(email) {
-        const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+        const { error } = await sb.auth.signInWithOtp({
+          email, options: { shouldCreateUser: true, emailRedirectTo: location.href.split('#')[0] },
+        });
         if (error) throw error;
       },
-      // Lists made while signed out are never uploaded without asking. If this device has any,
-      // sync pauses after sign-in until the app calls adopt(true) (add them) or adopt(false).
-      async verify(email, token) {
-        const s = app.getState();
-        s.dirty = {}; s.tombs = {};
-        s.choosing = s.lists.some(l => l.title.trim() || l.items.length);
-        app.save();
-        first = true;
-        const { error } = await sb.auth.verifyOtp({ email, token, type: 'email' });
-        if (error) { first = false; delete s.choosing; app.save(); throw error; }
-        return s.choosing;
+      // Accepts the 6-digit code from the email, or the sign-in link from it pasted in
+      // (on iPhone, tapping the link would open Safari instead of the home-screen app).
+      async verify(email, input) {
+        const text = String(input).trim();
+        const hash = /[?&]token=([^&#\s]+)/.exec(text);
+        const kind = /[?&]type=([^&#\s]+)/.exec(text);
+        const { data, error } = hash
+          ? await sb.auth.verifyOtp({ token_hash: decodeURIComponent(hash[1]), type: kind ? kind[1] : 'magiclink' })
+          : await sb.auth.verifyOtp({ email, token: text.replace(/\s/g, ''), type: 'email' });
+        if (error) throw error;
+        setUser((data && (data.user || (data.session && data.session.user))) || user);
+        return !!app.getState().choosing;
       },
       adopt(add) {
         const s = app.getState();
         if (add) s.lists.forEach(l => { s.dirty[l.id] = 1; });
+        s.account = user && user.id;
         delete s.choosing; first = true;
         app.save(); syncNow();
       },
