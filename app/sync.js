@@ -116,7 +116,8 @@
     }
 
     async function syncNow() {
-      if (!user || !navigator.onLine) return report();
+      // Paused while the person decides whether this device's lists go into the account.
+      if (!user || !navigator.onLine || app.getState().choosing) return report();
       if (busy) { again = true; return; }
       busy = true; phase = 'syncing'; report();
       try { await pull(); await push(); lastSync = Date.now(); lastError = ''; phase = 'synced'; }
@@ -148,14 +149,23 @@
         const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
         if (error) throw error;
       },
+      // Lists made while signed out are never uploaded without asking. If this device has any,
+      // sync pauses after sign-in until the app calls adopt(true) (add them) or adopt(false).
       async verify(email, token) {
-        // Everything on this device gets uploaded to the account on first sign-in.
         const s = app.getState();
-        s.lists.forEach(l => { s.dirty[l.id] = 1; });
-        Object.keys(s.tombs).forEach(id => { s.dirty[id] = 1; });
+        s.dirty = {}; s.tombs = {};
+        s.choosing = s.lists.some(l => l.title.trim() || l.items.length);
+        app.save();
         first = true;
         const { error } = await sb.auth.verifyOtp({ email, token, type: 'email' });
-        if (error) { first = false; throw error; }
+        if (error) { first = false; delete s.choosing; app.save(); throw error; }
+        return s.choosing;
+      },
+      adopt(add) {
+        const s = app.getState();
+        if (add) s.lists.forEach(l => { s.dirty[l.id] = 1; });
+        delete s.choosing; first = true;
+        app.save(); syncNow();
       },
       async signOut() {
         await sb.auth.signOut();

@@ -41,7 +41,7 @@ Sync uses [Supabase](https://supabase.com) for the database and email sign-in. U
   A code is used instead of a link because, on iPhone, a home-screen app keeps its storage separate from Safari, so a link would sign in the wrong place.
 - Each device keeps a full copy, so the app stays instant and works offline. Changes upload in the background, and other devices get them live (or the next time the app is opened).
 - Each list is one row in the `lists` table. If the same list is edited on two devices while both are offline, the newer edit wins.
-- On first sign-in, the lists already on that device are added to the account. Signing out removes them from the device; they stay in the account.
+- On sign-in, if the device has lists from while it was signed out, the app asks before adding them to the account ("Don't add" removes them from the device, with Undo). Nothing uploads until they choose. Signing out removes lists from the device; they stay in the account.
 
 **Where data is stored**
 - Email addresses: Supabase Auth, in your Supabase project.

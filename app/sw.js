@@ -1,5 +1,5 @@
 // Network first, so updates show up right away; falls back to cache when offline.
-const CACHE = 'lists-v5';
+const CACHE = 'lists-v6';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './config.js', './sync.js', './vendor/supabase-2.120.1.js', '../icons/icon.svg',
                '../icons/icon-192.png', '../icons/icon-512.png', '../icons/apple-touch-icon.png'];
 

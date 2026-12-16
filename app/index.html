@@ -585,7 +585,15 @@
     acctBtn.setAttribute('aria-label', st.email ? 'Sync is on' : 'Sync across devices');
     if (!acct.classList.contains('open')) return;
     const err = acctErr ? `<p class="err">${esc(acctErr)}</p>` : '';
-    if (st.email) {
+    $('#acct-close').hidden = !!(st.email && state.choosing);
+    if (st.email && state.choosing) {
+      const own = state.lists.filter(l => !blank(l));
+      const names = own.slice(0, 3).map(l => `“${esc(l.title || 'Untitled')}”`).join(', ') + (own.length > 3 ? ` and ${own.length - 3} more` : '');
+      acctBox.innerHTML = `<h3>Add this device’s lists?</h3>` +
+        `<p>This device has ${own.length} list${own.length === 1 ? '' : 's'} from before you signed in: ${names}. Add ${own.length === 1 ? 'it' : 'them'} to <b>${esc(st.email)}</b>?</p>` +
+        `<button class="primary" data-a="adopt">Add to my account</button>` +
+        `<button class="link" data-a="skip">Don’t add. Remove from this device</button>`;
+    } else if (st.email) {
       const line = { syncing: 'Syncing…', synced: `Synced ${when(st.lastSync)}`, offline: 'Offline. Changes will sync when you’re back online.',
                      error: `Couldn’t sync: ${esc(st.error)}` }[st.phase] || '';
       acctBox.innerHTML = `<h3>Sync is on</h3><p>Signed in as <b>${esc(st.email)}</b><br>${line}</p>` +
@@ -605,8 +613,24 @@
   acctBtn.addEventListener('click', openAcct);
   $('#acct-close').addEventListener('click', closeAcct);
   acct.addEventListener('click', async e => {
-    if (e.target === acct) return closeAcct();
+    if (e.target === acct) return state.choosing ? null : closeAcct();
     const a = e.target.closest('[data-a]'); if (!a) return;
+    if (a.dataset.a === 'adopt') {
+      sync.adopt(true); closeAcct(); showToast('Lists added to your account', false);
+    }
+    if (a.dataset.a === 'skip') {
+      const removed = state.lists, placeholder = newList(0);
+      state.lists = [placeholder]; state.current = 0;
+      sync.adopt(false); refresh(); closeAcct();
+      undo = () => {                       // changed their mind: add them after all
+        state.lists = state.lists.filter(l => l !== placeholder);
+        let p = nextPos();
+        removed.forEach(l => { l.pos = p++; });
+        state.lists = state.lists.concat(removed);
+        edited(...removed); refresh();
+      };
+      showToast('Removed from this device');
+    }
     if (a.dataset.a === 'back') { step = 'email'; acctErr = ''; renderAcct(); }
     if (a.dataset.a === 'out') {
       const n = sync.status().unsynced;
@@ -625,9 +649,9 @@
         await sync.sendCode(pendingEmail);
         step = 'code';
       } else {
-        await sync.verify(pendingEmail, f.code.value.replace(/\s/g, ''));
+        const ask = await sync.verify(pendingEmail, f.code.value.replace(/\s/g, ''));
         step = 'email';
-        closeAcct(); showToast('Sync is on', false);
+        if (!ask) { closeAcct(); showToast('Sync is on', false); }
       }
     } catch (err) { acctErr = (err && err.message) || 'Something went wrong'; }
     renderAcct();
@@ -639,7 +663,9 @@
       getState: () => state,
       save,
       refresh,
-      onStatus: renderAcct,
+      onStatus(st) {      // reopened mid-choice (e.g. the app was closed): ask again
+        if (st.email && state.choosing && !acct.classList.contains('open')) openAcct(); else renderAcct();
+      },
       signedOut() {      // signing out removes the lists from this device; they stay in the account
         state = fresh(); save(); refresh();
       },
