@@ -52,6 +52,8 @@
     padding: calc(env(safe-area-inset-top) + 28px) 24px calc(var(--kb) + 120px);
     cursor: text;
   }
+  /* on wide screens keep the list a readable width, centered */
+  .page > * { max-width: 680px; margin-left: auto; margin-right: auto; }
   .head { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
   .title {
     flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 0;
@@ -64,7 +66,7 @@
   .phantom { cursor: default; }
   .phantom .title { color: var(--muted); opacity: .6; }
 
-  .items { list-style: none; margin: 0; padding: 0; }
+  .items { list-style: none; margin: 0 auto; padding: 0; }
   .items li {
     display: flex; align-items: flex-start; gap: 14px; padding: 12px 0;
     border-bottom: 1px solid var(--line); cursor: pointer;
@@ -94,9 +96,24 @@
     margin-bottom: calc(var(--kb) + max(env(safe-area-inset-bottom), 12px));
   }
   #bar > * { pointer-events: auto; }
-  #dots { display: flex; justify-content: center; gap: 6px; height: 6px; }
+  #dots { display: flex; justify-content: center; align-items: center; }
+  #dots button { padding: 8px 4px; display: grid; place-items: center; }
   #dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); opacity: .35; transition: opacity .2s; }
-  #dots i.on { opacity: 1; }
+  #dots button:hover i { opacity: .7; }
+  #dots .on i { opacity: 1; }
+
+  /* previous / next arrows, only with a mouse or trackpad */
+  .nav { display: none; }
+  @media (hover: hover) and (pointer: fine) {
+    .nav {
+      position: fixed; top: 50%; z-index: 4; width: 44px; height: 44px; margin-top: -22px; border-radius: 50%;
+      display: grid; place-items: center; color: var(--muted); opacity: .55; transition: opacity .15s, background .15s;
+    }
+    .nav:hover { opacity: 1; background: var(--card); }
+    .nav svg { width: 22px; height: 22px; }
+    .nav.prev { left: 16px; } .nav.next { right: 16px; }
+    .nav[hidden] { display: none; }
+  }
   #tabs-btn { position: absolute; right: 16px; top: 0; }
   .sq {
     flex: 0 0 auto; width: 46px; height: 46px; border-radius: 23px; background: var(--card);
@@ -114,17 +131,20 @@
     opacity: 0; transform: scale(1.08); pointer-events: none; transition: opacity .2s, transform .2s;
   }
   #overview.open { opacity: 1; transform: none; pointer-events: auto; }
+  /* overview content stays centered and no wider than 1100px */
+  #overview { --side: max(16px, calc((100% - 1100px) / 2)); }
   #ov-head {
     display: flex; align-items: center; justify-content: space-between;
-    padding: calc(env(safe-area-inset-top) + 12px) 16px 4px 20px;
+    padding: calc(env(safe-area-inset-top) + 12px) var(--side) 4px calc(var(--side) + 4px);
   }
   #ov-head h2 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
   #acct-btn { width: 40px; height: 40px; border-radius: 50%; color: var(--muted); display: grid; place-items: center; }
   #acct-btn svg { width: 24px; height: 24px; }
   #acct-btn.on { color: var(--fg); }
   #grid {
-    flex: 1; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-content: start;
-    padding: 12px 16px 20px;
+    flex: 1; overflow-y: auto; display: grid; gap: 16px; align-content: start;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    padding: 12px var(--side) 20px;
   }
   .card {
     position: relative; aspect-ratio: 3 / 4; overflow: hidden; border-radius: 16px;
@@ -146,7 +166,7 @@
   .card.new { display: grid; place-items: center; color: var(--muted); font-size: 40px; font-weight: 200; background: transparent; border: 1.5px dashed var(--line); }
   #ov-bar {
     display: flex; justify-content: space-between; align-items: center;
-    padding: 10px 24px calc(max(env(safe-area-inset-bottom), 12px) + 6px);
+    padding: 10px calc(var(--side) + 8px) calc(max(env(safe-area-inset-bottom), 12px) + 6px);
   }
   #ov-bar button { font-weight: 600; padding: 8px 0; }
   #ov-bar .count { color: var(--muted); font-size: 14px; }
@@ -205,6 +225,8 @@
 <body>
 
 <main id="pager" aria-label="Lists"></main>
+<button class="nav prev" aria-label="Previous list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+<button class="nav next" aria-label="Next list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
 
 <div id="bar">
   <div id="dots"></div>
@@ -297,7 +319,37 @@
     const has = pager.lastElementChild && pager.lastElementChild.classList.contains('phantom');
     if (want && !has) pager.insertAdjacentHTML('beforeend', PHANTOM);
     if (!want && has) pager.lastElementChild.remove();
+    renderNav();
   }
+  const prevBtn = $('.nav.prev'), nextBtn = $('.nav.next');
+  const hasPhantom = () => pager.lastElementChild && pager.lastElementChild.classList.contains('phantom');
+  function renderNav() {
+    const last = state.current >= state.lists.length - 1;
+    prevBtn.hidden = state.current <= 0;
+    nextBtn.hidden = last && !hasPhantom();
+    nextBtn.setAttribute('aria-label', last ? 'New list' : 'Next list');
+  }
+  // Next on the last list scrolls onto the "New list" page, which makes one, same as swiping.
+  const move = d => {
+    const i = state.current + d;
+    if (i < 0) return;
+    if (i < state.lists.length) return goTo(i);
+    if (hasPhantom()) pager.scrollTo({ left: state.lists.length * pager.clientWidth, behavior: 'smooth' });
+  };
+  prevBtn.addEventListener('click', () => move(-1));
+  nextBtn.addEventListener('click', () => move(1));
+  document.addEventListener('keydown', e => {
+    const open = overview.classList.contains('open') || sheet.classList.contains('open') || document.querySelector('#acct.open');
+    if (e.key === 'Escape') {
+      if (document.querySelector('#acct.open')) return $('#acct-close').click();
+      if (sheet.classList.contains('open')) return closeSheet();
+      if (overview.classList.contains('open')) return closeOverview();
+    }
+    const a = document.activeElement;
+    if (open || e.metaKey || e.ctrlKey || e.altKey || (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'))) return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); move(-1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); move(1); }
+  });
   function renderAll() {
     pager.innerHTML = state.lists.map(l => `<section class="page" data-list="${l.id}">${pageInner(l)}</section>`).join('');
     syncPhantom();
@@ -310,8 +362,10 @@
   }
   function renderChrome() {
     const n = state.lists.length;
-    dots.innerHTML = n > 1 ? state.lists.map((_, i) => `<i class="${i === state.current ? 'on' : ''}"></i>`).join('') : '';
+    dots.innerHTML = n > 1 ? state.lists.map((l, i) =>
+      `<button class="${i === state.current ? 'on' : ''}" data-i="${i}" aria-label="${esc(l.title || 'Untitled')}"><i></i></button>`).join('') : '';
     tabsBtn.firstElementChild.textContent = n;
+    renderNav();
   }
 
   /* ---------- paging ---------- */
@@ -321,6 +375,7 @@
     renderChrome();
     save();
   }
+  dots.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) goTo(+b.dataset.i); });
   let settle;
   pager.addEventListener('scroll', () => {
     const i = Math.round(pager.scrollLeft / pager.clientWidth);
@@ -608,6 +663,14 @@
         `<button class="primary">Send code</button></form>${err}`;
     }
   }
+  function friendly(err) {
+    const m = (err && err.message) || '';
+    if (/rate limit|too many|for security purposes/i.test(m))
+      return 'Too many sign-in emails were sent recently. Wait a bit (up to an hour) and try again, or use the link from an email you already got.';
+    if (/expired|invalid/i.test(m)) return 'That code or link didn’t work. It may have expired, so send a new one.';
+    if (/fetch|network/i.test(m)) return 'Couldn’t connect. Check your internet and try again.';
+    return m || 'Something went wrong';
+  }
   function openAcct() { acctErr = ''; acct.classList.add('open'); acct.setAttribute('aria-hidden', 'false'); renderAcct(); }
   function closeAcct() { acct.classList.remove('open'); acct.setAttribute('aria-hidden', 'true'); document.activeElement.blur(); }
   acctBtn.addEventListener('click', openAcct);
@@ -653,7 +716,7 @@
         step = 'email';
         if (!ask) { closeAcct(); showToast('Sync is on', false); }
       }
-    } catch (err) { acctErr = (err && err.message) || 'Something went wrong'; }
+    } catch (err) { acctErr = friendly(err); }
     renderAcct();
     const next = acct.querySelector('input'); if (next && acct.classList.contains('open')) next.focus();
   });
