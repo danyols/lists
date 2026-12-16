@@ -2,6 +2,10 @@
 
 A tiny, minimal list app for getting thoughts down fast. Install it to your home screen and it runs like a native app, even offline.
 
+**Live:** https://danyols.github.io/lists/ · App: https://danyols.github.io/lists/app/
+
+Deployed with GitHub Pages from the `main` branch. Every push to `main` goes live in a minute or two.
+
 - **Add** – tap anywhere on the list and start typing. Press return for the next item; return on an empty line closes the keyboard.
 - **Strike through** – tap an item. Tap the × on a struck item to remove it.
 - **Switch lists** – swipe left or right. Swipe past the last list to start a new one.
@@ -12,7 +16,7 @@ A tiny, minimal list app for getting thoughts down fast. Install it to your home
 Your lists are saved on the device. If sync is set up (below), people can sign in with their email to see their lists on every device.
 
 ## Install on iPhone
-1. Open the site in Safari.
+1. Open https://danyols.github.io/lists/app/ in Safari.
 2. Tap Share → **Add to Home Screen**.
 
 ## Open from the lock screen

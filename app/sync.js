@@ -4,7 +4,8 @@
 // lists they change are uploaded, and changes from their other devices are merged in.
 // Each list is one row. If the same list changed on two devices, the newer one wins.
 (function () {
-  const CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js';
+  // Served from this site (not a CDN) so nobody else can change it, and it works offline.
+  const LIB = 'vendor/supabase-2.120.1.js';
   const COLS = 'id,title,items,pos,deleted,updated_at';
 
   // Merge rows from the server into local state. Returns true if anything changed.
@@ -126,7 +127,7 @@
 
     const ready = (async () => {
       if (!cfg || !cfg.supabaseUrl || !cfg.supabaseAnonKey) return false;
-      if (!window.supabase) { try { await loadScript(CDN); } catch { return false; } }
+      if (!window.supabase) { try { await loadScript(LIB); } catch { return false; } }
       sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
         auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'lists.auth' },
       });
