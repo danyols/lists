@@ -12,6 +12,10 @@ create table if not exists public.lists (
   primary key (user_id, id)
 );
 
+-- Let signed-in users use the table at all (newer projects don't grant this automatically).
+-- Row level security below still limits each person to their own rows. Signed-out visitors get nothing.
+grant select, insert, update, delete on public.lists to authenticated;
+
 -- Row level security: people can only see and change their own lists.
 alter table public.lists enable row level security;
 
