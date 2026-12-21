@@ -181,6 +181,25 @@
         delete s.choosing; first = true;
         app.save(); syncNow();
       },
+      // Lock screen widget: a long random secret that can only read this person's lists.
+      async widgetToken() {
+        if (!user) throw new Error('Turn on sync first');
+        const k = 'lists.widgetToken.' + user.id;
+        const saved = localStorage.getItem(k);
+        if (saved) return saved;
+        const bytes = crypto.getRandomValues(new Uint8Array(32));
+        const token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        const { error } = await sb.from('widget_tokens').insert({ token, user_id: user.id });
+        if (error) throw error;
+        localStorage.setItem(k, token);
+        return token;
+      },
+      async revokeWidgets() {
+        if (!user) return;
+        const { error } = await sb.from('widget_tokens').delete().eq('user_id', user.id);
+        if (error) throw error;
+        localStorage.removeItem('lists.widgetToken.' + user.id);
+      },
       async signOut() {
         await sb.auth.signOut();
         setUser(null);

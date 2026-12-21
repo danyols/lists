@@ -219,6 +219,12 @@
   #acct .link { display: block; margin: 12px auto 0; color: var(--muted); font-size: 15px; }
   #acct .danger-btn { display: block; width: 100%; height: 48px; border-radius: 12px; background: var(--card); color: #ff3b30; font-weight: 600; }
   #acct .err { color: #ff3b30; font-size: 14px; margin: 10px 0 0; min-height: 0; }
+  #acct ol { margin: 0 0 16px; padding-left: 20px; color: var(--muted); font-size: 15px; }
+  #acct ol li { margin-bottom: 6px; }
+  #acct ol b, #acct ol a { color: var(--fg); }
+  #acct .small { font-size: 13px; margin: 12px 0 0; }
+  #acct textarea { width: 100%; height: 120px; margin-top: 10px; border: 0; border-radius: 12px; padding: 10px;
+    background: var(--card); color: var(--fg); font: 11px/1.4 ui-monospace, Menlo, monospace; -webkit-user-select: text; user-select: text; }
   #acct .close { display: block; width: 100%; margin-top: 8px; padding: 16px; background: var(--sheet); border-radius: 14px; font-weight: 600; }
 
   /* ---- toast ---- */
@@ -257,6 +263,7 @@
 <div id="sheet" aria-hidden="true">
   <div class="panel">
     <div class="group">
+      <button data-act="widget">Show on lock screen</button>
       <button data-act="clear">Clear completed</button>
       <button data-act="delete" class="danger">Delete list</button>
     </div>
@@ -598,6 +605,7 @@
   sheet.addEventListener('click', e => {
     const act = e.target.dataset.act;
     if (e.target === sheet || act === 'cancel') return closeSheet();
+    if (act === 'widget') { closeSheet(); return openWidget(cur()); }
     if (act === 'clear') { const l = cur(); l.items = l.items.filter(x => !x.done); edited(l); renderPage(l); syncPhantom(); closeSheet(); }
     if (act === 'delete') { closeSheet(); deleteList(state.current); }
   });
@@ -741,6 +749,7 @@
   const CLOUD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.4 9.1 4.75 4.75 0 0 0 7 18.5z"/>';
   const cloudIcon = on => CLOUD + (on ? '<path d="M9.5 13.6l1.9 1.9 3.6-3.8"/>' : '') + '</svg>';
   let step = 'email', pendingEmail = '', acctErr = '';
+  let view = null, widgetList = null;          // view 'widget' = lock screen widget setup
 
   function when(t) {
     const s = Math.round((Date.now() - t) / 1000);
@@ -762,11 +771,26 @@
         `<p>This device has ${own.length} list${own.length === 1 ? '' : 's'} from before you signed in: ${names}. Add ${own.length === 1 ? 'it' : 'them'} to <b>${esc(st.email)}</b>?</p>` +
         `<button class="primary" data-a="adopt">Add to my account</button>` +
         `<button class="link" data-a="skip">Don’t add. Remove from this device</button>`;
+    } else if (view === 'widget') {
+      const name = esc(widgetList ? widgetList.title || 'Untitled' : 'your list');
+      acctBox.innerHTML = !st.email
+        ? `<h3>Lock screen widget</h3><p>The widget reads your lists from your account, so turn on sync first.</p>` +
+          `<button class="primary" data-a="tosync">Turn on sync</button>`
+        : `<h3>Lock screen widget</h3><p>Show “${name}” on your lock screen or home screen with the free Scriptable app.</p>` +
+          `<ol><li>Get <a href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener">Scriptable</a> from the App Store.</li>` +
+          `<li>Tap <b>Copy script</b> below.</li>` +
+          `<li>Open Scriptable, tap <b>+</b>, paste, and rename it <b>Lists</b> (tap the title at the top).</li>` +
+          `<li>Press and hold your lock screen → <b>Customize</b> → <b>Lock Screen</b> → tap the widget area → <b>Scriptable</b>. ` +
+          `Tap the widget you added, and set <b>Script</b> to <b>Lists</b>.</li></ol>` +
+          `<button class="primary" data-a="copy">Copy script</button>${err}` +
+          `<p class="small">To show a different list, type its name in the widget’s <b>Parameter</b>. ` +
+          `The script has a private link that can only read your lists, so don’t share it.</p>`;
     } else if (st.email) {
       const line = { syncing: 'Syncing…', synced: `Synced ${when(st.lastSync)}`, offline: 'Offline. Changes will sync when you’re back online.',
                      error: `Couldn’t sync: ${esc(st.error)}` }[st.phase] || '';
       acctBox.innerHTML = `<h3>Sync is on</h3><p>Signed in as <b>${esc(st.email)}</b><br>${line}</p>` +
-        `<button class="danger-btn" data-a="out">Sign out</button>${err}`;
+        `<button class="danger-btn" data-a="out">Sign out</button>${err}` +
+        `<button class="link" data-a="revoke">Turn off lock screen widgets</button>`;
     } else if (step === 'code') {
       acctBox.innerHTML = `<h3>Check your email</h3><p>We sent an email to <b>${esc(pendingEmail)}</b>. Enter the code from it, or paste its sign-in link here (press and hold the link, then Copy Link).</p>` +
         `<form data-f="code"><input name="code" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Code or link" required>` +
@@ -786,7 +810,16 @@
     return m || 'Something went wrong';
   }
   function openAcct() { acctErr = ''; acct.classList.add('open'); acct.setAttribute('aria-hidden', 'false'); renderAcct(); }
-  function closeAcct() { acct.classList.remove('open'); acct.setAttribute('aria-hidden', 'true'); document.activeElement.blur(); }
+  function openWidget(l) { view = 'widget'; widgetList = l; openAcct(); }
+  async function widgetScript() {
+    const cfg = window.LISTS_CONFIG;
+    const token = await sync.widgetToken();
+    const tpl = await (await fetch('widget.js', { cache: 'no-store' })).text();
+    const vals = { __SUPABASE_URL__: cfg.supabaseUrl, __KEY__: cfg.supabaseAnonKey, __TOKEN__: token,
+                   __LIST__: widgetList ? widgetList.title : '', __APP_URL__: new URL('./', location.href).href };
+    return tpl.replace(/'(__[A-Z_]+__)'/g, (m, k) => k in vals ? JSON.stringify(vals[k]) : m);
+  }
+  function closeAcct() { view = null; acct.classList.remove('open'); acct.setAttribute('aria-hidden', 'true'); document.activeElement.blur(); }
   acctBtn.addEventListener('click', openAcct);
   $('#acct-close').addEventListener('click', closeAcct);
   acct.addEventListener('click', async e => {
@@ -809,6 +842,33 @@
       showToast('Removed from this device');
     }
     if (a.dataset.a === 'back') { step = 'email'; acctErr = ''; renderAcct(); }
+    if (a.dataset.a === 'tosync') { view = null; renderAcct(); }
+    if (a.dataset.a === 'copy') {
+      a.disabled = true; acctErr = '';
+      let script = '';
+      try {
+        script = await widgetScript();
+        await navigator.clipboard.writeText(script);
+        a.textContent = 'Copied ✓';
+        setTimeout(() => { a.textContent = 'Copy script'; a.disabled = false; }, 2000);
+        return;
+      } catch (err) {
+        const m = (err && err.message) || '';
+        if (/widget_tokens|relation|schema cache|does not exist/i.test(m)) acctErr = 'Widget setup isn’t finished: run supabase/widget.sql in Supabase’s SQL Editor.';
+        else if (script) {                    // couldn't copy automatically: show it to copy by hand
+          a.disabled = false;
+          if (!acct.querySelector('textarea')) a.insertAdjacentHTML('afterend', `<textarea readonly aria-label="Widget script">${esc(script)}</textarea>`);
+          const ta = acct.querySelector('textarea'); ta.focus(); ta.select();
+          return;
+        } else acctErr = friendly(err);
+      }
+      renderAcct();
+    }
+    if (a.dataset.a === 'revoke') {
+      if (!confirm('Turn off all lock screen widgets? They’ll stop updating until you copy a new script.')) return;
+      try { await sync.revokeWidgets(); showToast('Lock screen widgets turned off', false); }
+      catch (err) { acctErr = friendly(err); renderAcct(); }
+    }
     if (a.dataset.a === 'out') {
       const n = sync.status().unsynced;
       if (n && !confirm('Some changes haven’t synced yet and will be lost. Sign out anyway?')) return;

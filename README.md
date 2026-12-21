@@ -29,6 +29,19 @@ iOS doesn't let web apps add their own widgets, but Shortcuts can:
 
 URL shortcuts: `#add` opens ready to type, `#all` opens the list overview.
 
+## Lock screen and home screen widget (iPhone)
+
+iPhone only allows widgets from installed apps, so this uses the free [Scriptable](https://scriptable.app) app.
+
+1. Turn on sync in Lists (the widget reads from your account).
+2. In a list, open **•••** → **Show on lock screen** → **Copy script**.
+3. In Scriptable, tap **+**, paste, and name it **Lists**.
+4. Press and hold the lock screen → **Customize** → **Lock Screen** → tap the widget area → **Scriptable**. Tap the widget and set **Script** to **Lists**. It works on the home screen too.
+
+It shows the items you haven't checked off. To show a different list, type its name in the widget's **Parameter**. It refreshes about every 15 minutes (iOS decides exactly when), and shows the last copy when there's no connection. Tapping it opens Lists in Safari.
+
+The script holds a long random secret that can only *read* your lists (`widget_tokens` table and `widget_lists` function in `supabase/widget.sql`). **Turn off lock screen widgets** in the cloud menu deletes every secret, which stops all of them.
+
 ## Run locally
 ```
 python3 -m http.server
