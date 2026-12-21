@@ -85,7 +85,17 @@
   li.done .text { color: var(--muted); text-decoration: line-through; }
   li.done .del { visibility: visible; }
   .ghost { display: flex; align-items: center; gap: 14px; padding: 12px 0; }
-  .ghost .check { opacity: .35; margin-top: 0; }
+  .ghost .check { opacity: .35; margin-top: 0; cursor: pointer; }
+  /* sub-bullets: one level in, slightly smaller circle */
+  .items li.sub, .ghost.sub { padding-left: 34px; }
+  li.sub .check, .ghost.sub .check { width: 16px; height: 16px; margin-top: 4px; }
+  li.sub.done .check::after { left: 4.5px; top: 1.5px; width: 3.5px; height: 8px; }
+  .ghost.sub .check { margin-top: 0; }
+  .items li.pressing { opacity: .55; transition: opacity .3s; }
+  .mic { flex: 0 0 auto; width: 32px; height: 32px; margin: -6px -4px -6px 0; border-radius: 50%; color: var(--muted); display: grid; place-items: center; }
+  .mic svg { width: 20px; height: 20px; }
+  .mic.on { color: #ff3b30; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .4; } }
   .ghost input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 0; }
   .ghost input::placeholder { color: var(--muted); }
 
@@ -158,6 +168,7 @@
   .card ul { list-style: none; margin: 8px 0 0; padding: 0; font-size: 12px; line-height: 1.55; }
   .card li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .card li.done { color: var(--muted); text-decoration: line-through; }
+  .card li.sub { padding-left: 12px; }
   .card .n { font-size: 12px; color: var(--muted); margin-top: 2px; }
   .card .x {
     position: absolute; top: 9px; right: 9px; width: 26px; height: 26px; border-radius: 50%;
@@ -268,6 +279,8 @@
   const newList = (pos = 0) => ({ id: uid(), title: '', items: [], pos, updatedAt: Date.now() });
   const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const $ = s => document.querySelector(s);
+  const Voice = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>';
 
   function load() {
     try {
@@ -300,7 +313,7 @@
 
   /* ---------- rendering ---------- */
   const itemHTML = i =>
-    `<li data-item="${i.id}" class="${i.done ? 'done' : ''}"><span class="check"></span>` +
+    `<li data-item="${i.id}" class="${i.done ? 'done' : ''}${i.sub ? ' sub' : ''}"><span class="check"></span>` +
     `<span class="text">${esc(i.text)}</span><button class="del" aria-label="Remove">×</button></li>`;
 
   const pageInner = l =>
@@ -308,8 +321,9 @@
     `<button class="theme" aria-label="Appearance">${themeIcon()}</button>` +
     `<button class="more" aria-label="List options">•••</button></div>` +
     `<ul class="items">${l.items.map(itemHTML).join('')}</ul>` +
-    `<div class="ghost"><span class="check"></span><input class="new" enterkeyhint="next" autocomplete="off" ` +
-    `aria-label="New item" placeholder="${l.items.length ? '' : 'Tap anywhere to add'}"></div>`;
+    `<div class="ghost"><span class="check" title="Tap to make a sub-item"></span><input class="new" enterkeyhint="next" autocomplete="off" ` +
+    `aria-label="New item" placeholder="${l.items.length ? '' : 'Tap anywhere to add'}">` +
+    (Voice ? `<button class="mic" aria-label="Add by voice">${MIC}</button>` : '') + `</div>`;
 
   const PHANTOM = `<section class="page phantom" aria-hidden="true"><div class="head"><div class="title">New list</div></div></section>`;
   // Swiping past the last list makes a new one, unless the last list is still blank.
@@ -398,14 +412,32 @@
   /* ---------- items ---------- */
   const listOf = el => state.lists.find(x => x.id === el.closest('.page').dataset.list);
   const ghostOf = i => pager.children[i] && pager.children[i].querySelector('.new');
-  function addFrom(inp) {
-    const text = inp.value.trim();
-    if (!text) return;
-    const l = listOf(inp), item = { id: uid(), text, done: false };
-    l.items.push(item); edited(l); syncPhantom();
-    inp.closest('.page').querySelector('.items').insertAdjacentHTML('beforeend', itemHTML(item));
-    inp.value = ''; inp.placeholder = '';
+  // The new-item row can be indented (a sub-item): tap its circle, press Tab, or start with "- ".
+  const isSub = inp => inp.closest('.ghost').classList.contains('sub');
+  const setSub = (inp, on) => inp.closest('.ghost').classList.toggle('sub', on);
+  function addTexts(inp, texts) {
+    const l = listOf(inp), sub = isSub(inp), ul = inp.closest('.page').querySelector('.items');
+    const added = texts.map(t => t.trim()).filter(Boolean).map(text => ({ id: uid(), text, done: false, ...(sub ? { sub: true } : {}) }));
+    if (!added.length) return [];
+    l.items.push(...added); edited(l); syncPhantom();
+    ul.insertAdjacentHTML('beforeend', added.map(itemHTML).join(''));
+    inp.placeholder = '';
     inp.scrollIntoView({ block: 'nearest' });
+    return added;
+  }
+  function addFrom(inp) {
+    let text = inp.value.trim();
+    if (!text) return;
+    if (/^[-•*]\s+/.test(text)) { text = text.replace(/^[-•*]\s+/, ''); setSub(inp, true); }
+    inp.value = '';
+    addTexts(inp, [text]);
+  }
+  // Items under a top-level item (until the next top-level one).
+  function childrenOf(l, idx) {
+    if (l.items[idx].sub) return [];
+    const out = [];
+    for (let j = idx + 1; j < l.items.length && l.items[j].sub; j++) out.push(l.items[j]);
+    return out;
   }
 
   pager.addEventListener('click', e => {
@@ -415,28 +447,110 @@
     if (e.target.closest('.more')) return openSheet();
     if (e.target.closest('input')) return;
     const li = e.target.closest('li[data-item]');
+    if (e.target.closest('.mic')) return listen(page.querySelector('.new'));
+    if (e.target.closest('.ghost .check')) { const inp = page.querySelector('.new'); setSub(inp, !isSub(inp)); return inp.focus(); }
     if (!li) return page.querySelector('.new').focus();
+    if (longPressed) return;
     const idx = l.items.findIndex(x => x.id === li.dataset.item);
     if (e.target.closest('.del')) { l.items.splice(idx, 1); edited(l); renderPage(l); syncPhantom(); return; }
-    l.items[idx].done = !l.items[idx].done;
-    li.classList.toggle('done', l.items[idx].done);
-    edited(l);
+    const it = l.items[idx];
+    it.done = !it.done;
+    // checking off an item checks off its sub-items too (and unchecking brings them back)
+    for (const c of childrenOf(l, idx)) c.done = it.done;
+    edited(l); renderPage(l);
   });
+
+  // Press and hold an item to move it in or out (sub-item).
+  let pressTimer = null, longPressed = false, pressAt = null;
+  pager.addEventListener('pointerdown', e => {
+    const li = e.target.closest('li[data-item]');
+    longPressed = false;
+    if (!li || e.target.closest('.del')) return;
+    pressAt = { x: e.clientX, y: e.clientY };
+    li.classList.add('pressing');
+    pressTimer = setTimeout(() => {
+      li.classList.remove('pressing');
+      const l = listOf(li), it = l.items.find(x => x.id === li.dataset.item);
+      if (!it) return;
+      longPressed = true;
+      it.sub = !it.sub; if (!it.sub) delete it.sub;
+      edited(l); renderPage(l);
+      if (navigator.vibrate) navigator.vibrate(10);
+      showToast(it.sub ? 'Made a sub-item' : 'Moved out', false);
+    }, 450);
+  });
+  const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; pager.querySelectorAll('li.pressing').forEach(x => x.classList.remove('pressing')); };
+  pager.addEventListener('pointermove', e => { if (pressAt && Math.hypot(e.clientX - pressAt.x, e.clientY - pressAt.y) > 8) cancelPress(); });
+  pager.addEventListener('pointerup', cancelPress);
+  pager.addEventListener('pointercancel', cancelPress);
+  pager.addEventListener('scroll', cancelPress, true);
+  pager.addEventListener('contextmenu', e => { if (e.target.closest('li[data-item]')) e.preventDefault(); });
   pager.addEventListener('input', e => {
     if (!e.target.classList.contains('title')) return;
     const l = state.lists.find(x => x.id === e.target.closest('.page').dataset.list);
     l.title = e.target.value; edited(l); syncPhantom();
   });
   pager.addEventListener('keydown', e => {
+    const inp = e.target;
+    if (e.key === 'Tab' && inp.classList.contains('new')) { e.preventDefault(); setSub(inp, !e.shiftKey); return; }
+    if (e.key === 'Backspace' && inp.classList.contains('new') && !inp.value && isSub(inp)) { e.preventDefault(); setSub(inp, false); return; }
     if (e.key !== 'Enter') return;
-    if (e.target.classList.contains('title')) { e.preventDefault(); e.target.closest('.page').querySelector('.new').focus(); }
-    else if (e.target.classList.contains('new')) {
+    if (inp.classList.contains('title')) { e.preventDefault(); inp.closest('.page').querySelector('.new').focus(); }
+    else if (inp.classList.contains('new')) {
       e.preventDefault();
-      if (e.target.value.trim()) addFrom(e.target); else e.target.blur();
+      if (inp.value.trim()) addFrom(inp);
+      else if (isSub(inp)) setSub(inp, false);        // empty sub-item line: back out a level
+      else inp.blur();
     }
   });
   // if you tap away mid-typing, keep what you wrote
   pager.addEventListener('focusout', e => { if (e.target.classList.contains('new')) addFrom(e.target); });
+
+  /* ---------- voice ---------- */
+  // Uses the browser's built-in speech recognition (no AI model). One phrase can add several items:
+  // "eggs, milk and bread" or "add eggs then milk then bread" become three items.
+  function splitSpoken(text) {
+    let t = ' ' + text.replace(/[.!?]+/g, ',') + ' ';
+    t = t.replace(/^\s*(please\s+)?(add|put|write)\s+/i, ' ');
+    t = t.replace(/\s+(to|on)\s+(the\s+|my\s+)?(list|lists)\s*$/i, ' ');
+    const parts = t.includes(',')
+      ? t.split(/,|;|\bnext\b|\bnew line\b/i)
+      : t.split(/;|\band then\b|\bthen\b|\band\b|\bnext\b|\bnew line\b/i);
+    return parts
+      .map(x => x.trim().replace(/^(and|also|then)\s+/i, '').trim())
+      .filter(Boolean)
+      .map(x => x[0].toUpperCase() + x.slice(1));
+  }
+  let rec = null;
+  function listen(inp) {
+    if (rec) { rec.stop(); return; }
+    const btn = inp.closest('.ghost').querySelector('.mic');
+    rec = new Voice();
+    rec.lang = navigator.language || 'en-US';
+    rec.interimResults = true;
+    rec.continuous = false;
+    let heard = '';
+    const before = inp.placeholder;
+    inp.placeholder = 'Listening…';
+    btn.classList.add('on');
+    rec.onresult = e => {
+      heard = Array.from(e.results).map(r => r[0].transcript).join(' ');
+      inp.value = heard;
+    };
+    rec.onerror = e => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') showToast('Microphone access is off for this app', false);
+    };
+    rec.onend = () => {
+      rec = null; btn.classList.remove('on'); inp.placeholder = before; inp.value = '';
+      const added = addTexts(inp, splitSpoken(heard));
+      if (added.length > 1) {
+        const l = listOf(inp);
+        undo = () => { l.items = l.items.filter(x => !added.includes(x)); edited(l); renderPage(l); syncPhantom(); };
+        showToast(`Added ${added.length} items`);
+      }
+    };
+    try { rec.start(); } catch { rec = null; btn.classList.remove('on'); inp.placeholder = before; }
+  }
 
   /* ---------- lists ---------- */
   function addList() {
@@ -522,7 +636,7 @@
       return `<div class="card ${i === state.current ? 'cur' : ''}" data-i="${i}">` +
         `<button class="x" data-del="${i}" aria-label="Delete list">×</button>` +
         `<div class="card-title">${esc(l.title || 'Untitled')}</div>` +
-        `<ul>${shown.map(it => `<li class="${it.done ? 'done' : ''}">${esc(it.text)}</li>`).join('')}</ul>` +
+        `<ul>${shown.map(it => `<li class="${it.done ? 'done' : ''}${it.sub ? ' sub' : ''}">${esc(it.text)}</li>`).join('')}</ul>` +
         (l.items.length > shown.length ? `<div class="n">+${l.items.length - shown.length} more</div>` : '') +
         `</div>`;
     }).join('') + `<button class="card new" aria-label="New list">+</button>`;

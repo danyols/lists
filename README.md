@@ -7,6 +7,9 @@ A tiny, minimal list app for getting thoughts down fast. Install it to your home
 Deployed with GitHub Pages from the `main` branch. Every push to `main` goes live in a minute or two.
 
 - **Add** – tap anywhere on the list and start typing. Press return for the next item; return on an empty line closes the keyboard.
+- **Sub-items** – tap the faint circle on the new-item line (or press Tab, or start with "- ") to add an item under the one above. Press and hold any item to move it in or out. Checking off an item checks off its sub-items. Return on an empty sub-item line goes back out a level.
+- **Voice** – tap the mic on the new-item line and speak. "Eggs, milk and bread" or "add sunscreen then towels" adds each one as its own item, with Undo. It uses the browser's built-in speech recognition, so it splits on commas, "and" and "then"; an item like "mac and cheese" gets split in two.
+- **Offline** – the app and your lists are stored on the device, so it opens and works with no connection. With sync on, changes upload when you're back online.
 - **Strike through** – tap an item. Tap the × on a struck item to remove it.
 - **Switch lists** – swipe left or right. Swipe past the last list to start a new one.
 - **All lists** – tap the square button with the count, or pinch in. Tap a card to open it. Swipe a card sideways (or tap ×) to delete it, with Undo. Pinch out to go back.
