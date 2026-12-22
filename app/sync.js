@@ -176,7 +176,7 @@
       },
       adopt(add) {
         const s = app.getState();
-        if (add) s.lists.forEach(l => { s.dirty[l.id] = 1; });
+        if (add) s.lists.forEach(l => { if (l.title.trim() || l.items.length) { delete l.fresh; s.dirty[l.id] = 1; } });
         s.account = user && user.id;
         delete s.choosing; first = true;
         app.save(); syncNow();

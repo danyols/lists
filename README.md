@@ -7,14 +7,17 @@ A tiny, minimal list app for getting thoughts down fast. Install it to your home
 Deployed with GitHub Pages from the `main` branch. Every push to `main` goes live in a minute or two.
 
 - **Add** – tap anywhere on the list and start typing. Press return for the next item; return on an empty line closes the keyboard.
-- **Sub-items** – tap the faint circle on the new-item line (or press Tab, or start with "- ") to add an item under the one above. Press and hold any item to move it in or out. Checking off an item checks off its sub-items. Return on an empty sub-item line goes back out a level.
+- **Sub-items** – tap the faint circle on the new-item line (or press Tab, or start with "- ") to add an item under the one above. Checking off an item checks off its sub-items. Return on an empty sub-item line goes back out a level.
+- **Move** – press and hold an item, then drag it up or down (with a mouse, just drag). Its sub-items come along. Drag right to make it a sub-item, left to move it back out. Dropping an item between sub-items makes it one of them.
+- **Insert, edit, delete** – press and hold an item and let go to open its menu (on a computer, right-click or use the ••• that appears on hover): Add item below, Add sub-item, Edit, Delete.
 - **Voice** – tap the mic on the new-item line and speak. "Eggs, milk and bread" or "add sunscreen then towels" adds each one as its own item, with Undo. It uses the browser's built-in speech recognition, so it splits on commas, "and" and "then"; an item like "mac and cheese" gets split in two.
 - **Offline** – the app and your lists are stored on the device, so it opens and works with no connection. With sync on, changes upload when you're back online.
 - **Strike through** – tap an item. Tap the × on a struck item to remove it.
-- **Switch lists** – swipe left or right. Swipe past the last list to start a new one.
+- **Switch lists** – swipe left or right. Swipe past the last list to start a new one. If you leave a new list without writing anything, it's removed automatically. On a computer, use the arrows at the screen edges, the ← → keys, or the dots.
 - **All lists** – tap the square button with the count, or pinch in. Tap a card to open it. Swipe a card sideways (or tap ×) to delete it, with Undo. Pinch out to go back.
+- **Account** – **Sign in** is at the top of every list. Once you're signed in it becomes a cloud icon, which shows sync status and **Sign out**.
 - **Appearance** – the button at the top right cycles Auto / Light / Dark.
-- **List options (•••)** – Clear completed, Delete list.
+- **List options (•••)** – Show on lock screen, Clear completed, Delete list.
 
 Your lists are saved on the device. If sync is set up (below), people can sign in with their email to see their lists on every device.
 
@@ -50,12 +53,13 @@ Then open http://localhost:8000 (landing page) or http://localhost:8000/app/ (th
 
 ## Sync across devices (optional)
 
-Sync uses [Supabase](https://supabase.com) for the database and email sign-in. Until it's set up, the app works without accounts and the cloud button is hidden.
+Sync uses [Supabase](https://supabase.com) for the database and email sign-in. Until it's set up, the app works without accounts and the sign-in button is hidden.
 
 **How it works**
-- People sign in from the cloud button in the all-lists view: they enter their email and get an email. There are no passwords.
+- People tap **Sign in** at the top of any list: they enter their email and get an email. There are no passwords.
   They can type the 6-digit code from it, or paste the sign-in link from it into the app. Clicking the link also works on a computer.
   On iPhone, tapping the link would open Safari, which keeps its storage separate from the home-screen app, so copy the link and paste it into the app instead.
+- Each device (and each browser) signs in separately, once. The emailed link signs in whichever browser it's opened in.
 - Each device keeps a full copy, so the app stays instant and works offline. Changes upload in the background, and other devices get them live (or the next time the app is opened).
 - Each list is one row in the `lists` table. If the same list is edited on two devices while both are offline, the newer edit wins.
 - On sign-in, if the device has lists from while it was signed out, the app asks before adding them to the account ("Don't add" removes them from the device, with Undo). Nothing uploads until they choose. Signing out removes lists from the device; they stay in the account.
