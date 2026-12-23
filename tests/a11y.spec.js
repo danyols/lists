@@ -19,6 +19,10 @@ for (const colorScheme of ['light', 'dark']) test(`no known accessibility proble
   await page.locator('li[data-item=Hotel]').dispatchEvent('contextmenu'); await check('item options'); await page.keyboard.press('Escape');
   await page.locator('#tabs-btn').tap(); await check('all lists'); await page.locator('#ov-done').tap();
   await page.locator('.acct-top').first().tap(); await check('sign in');
+  await page.keyboard.press('Escape');
+  for (const name of ['Share list', 'Open a shared list']) {
+    await page.locator('.more').first().tap(); await page.getByRole('button', { name }).tap(); await check(name); await page.keyboard.press('Escape');
+  }
   await page.goto('/'); await check('landing page');
 });
 

@@ -50,7 +50,7 @@ test('bad files change nothing', async ({ page }) => {
   await expect(page.locator('#toast')).toContainText('Imported 1 list');
   const l = (await saved(page)).lists[1];
   expect(l.title).toBe('');
-  expect(l.items).toEqual([{ id: expect.any(String), text: '<img src=x onerror=boom()>', done: false }]);
+  expect(l.items).toEqual([{ id: expect.any(String), text: '<img src=x onerror=boom()>', done: false, c: expect.any(Array), o: 1 }]);
   expect(await page.locator('.page img').count()).toBe(0);
 });
 

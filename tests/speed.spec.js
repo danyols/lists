@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test');
 const fs = require('fs'), zlib = require('zlib');
 const { open } = require('./helpers');
 
-const LIMIT_KB = 30;            // compressed download to open the app when signed out
+const LIMIT_KB = 36;            // compressed download to open the app when signed out
 
 test(`the app downloads under ${LIMIT_KB} KB`, async ({ page }) => {
   const files = new Set();

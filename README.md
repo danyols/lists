@@ -17,7 +17,9 @@ Deployed with GitHub Pages from the `main` branch. Every push to `main` goes liv
 - **All lists** – tap the square button with the count, or pinch in. Tap a card to open it. Swipe a card sideways (or tap ×) to delete it, with Undo. Pinch out to go back.
 - **Account** – **Sign in** is at the top of every list. Once you're signed in it becomes a cloud icon, which shows sync status and **Sign out**.
 - **Appearance** – the button at the top right cycles Auto / Light / Dark.
-- **List options (•••)** – Show on lock screen, Clear completed, Delete list, Export all lists, Import lists.
+- **List options (•••)** – Share list, Show on lock screen, Clear completed, Delete list, Open a shared list, Export all lists, Import lists.
+- **Share a list** – **•••** → **Share list** → **Create link** (you need to be signed in). Anyone with the link can see and change that one list, without an account; their changes and yours merge. The people icon at the top of a shared list opens its link again or stops sharing. If you stop, the others keep a copy that no longer updates.
+  On an iPhone, a tapped link opens in Safari. To put the list in the home-screen app instead, copy the link and use **•••** → **Open a shared list**.
 - **Export and import** – Export saves every list to one file (on a phone, through the share sheet). Import adds the lists from that file. It never changes or replaces lists you already have, skips exact copies, and can be undone. Without sync, your lists exist only in this browser, so export now and then.
 - **Accessibility** – works with a keyboard and is labelled for screen readers. Pinch out to zoom. On a keyboard: Tab to an item, Space checks it off, Alt+↑/↓ moves it, Ctrl/Cmd+Z undoes a delete.
 
@@ -45,10 +47,10 @@ iPhone only allows widgets from installed apps, so this uses the free [Scriptabl
 
 It shows the items you haven't checked off. To show a different list, type its name in the widget's **Parameter**. It refreshes about every 15 minutes (iOS decides exactly when), and shows the last copy when there's no connection. Tapping it opens Lists in Safari.
 
-The script holds a long random secret that can only *read* your lists (`widget_tokens` table and `widget_lists` function in `supabase/widget.sql`). **Turn off lock screen widgets** in the cloud menu deletes every secret, which stops all of them.
+The script holds a long random secret that can only *read* your lists (`widget_tokens` table and `widget_lists` function in `supabase/schema.sql`). **Turn off lock screen widgets** in the cloud menu deletes every secret, which stops all of them.
 
 ## Speed
-- About 26 KB to open (compressed). The sync library (57 KB more) loads only for people who are signed in or open the sign-in screen.
+- About 34 KB to open (compressed). The sync library (57 KB more) loads only for people who are signed in or open the sign-in screen.
 - After the first visit the app opens from a copy saved on the device, then checks for a newer version in the background.
 
 When releasing a change to anything in `app/`, raise the number in `app/sw.js`.
@@ -65,7 +67,7 @@ npm install
 npx playwright install chromium
 npm test
 ```
-They run the real app in a browser: touch, mouse and keyboard, sync between two devices (with a stand-in for Supabase), offline, export and import, the widget script, accessibility checks ([axe](https://github.com/dequelabs/axe-core)), and limits on download size and speed. GitHub runs them on every push. The app itself needs none of this; it has no build step.
+They run the real app in a browser: touch, mouse and keyboard, sync and sharing between devices, thousands of random edits merged in random order, the database's access rules (`schema.sql` in a real Postgres), offline, export and import, the widget script, accessibility checks ([axe](https://github.com/dequelabs/axe-core)), and limits on download size and speed. GitHub runs them on every push. The app itself needs none of this; it has no build step.
 
 ## Sync across devices (optional)
 
@@ -77,8 +79,17 @@ Sync uses [Supabase](https://supabase.com) for the database and email sign-in. U
   On iPhone, tapping the link would open Safari, which keeps its storage separate from the home-screen app, so copy the link and paste it into the app instead.
 - Each device (and each browser) signs in separately, once. The emailed link signs in whichever browser it's opened in.
 - Each device keeps a full copy, so the app stays instant and works offline. Changes upload in the background, and other devices get them live (or the next time the app is opened).
-- Each list is one row in the `lists` table. If the same list is edited on two devices while both are offline, the newer edit wins.
 - On sign-in, if the device has lists from while it was signed out, the app asks before adding them to the account ("Don't add" removes them from the device, with Undo). Nothing uploads until they choose. Signing out removes lists from the device; they stay in the account.
+
+**How merging works** (`app/merge.js`)
+- If a list is changed on two devices, even offline, it's merged item by item and both changes are kept. Within an item, the text, the check mark and the position are separate: one person can rename an item while another checks it off. If both change the same part, the later change wins.
+- Each part of an item carries the time it last changed. Moving an item changes only that item's order number, and sub-items point to their parent, so they follow it when it moves. Deleted items leave a marker for 180 days, so an old copy can't bring them back.
+- Merging gives the same result in any order, so devices always end up the same. No server decides: each list is one row in the `lists` table with a version number. A save is refused if someone else saved first; the app then merges their version and tries again.
+
+**How sharing works**
+- A share link holds a long random secret (after the `#`, so it isn't sent to the web server). The database gives whoever has it that one list, through two functions, `shared_list` and `save_shared_list`. Nothing else in the account can be reached with it, and it doesn't reveal whose list it is.
+- People using a link check for changes every 4 seconds while the list is open.
+- Anyone with the link can edit, and can pass it on. **Stop sharing** turns it off for everyone.
 
 **Where data is stored**
 - Email addresses: Supabase Auth, in your Supabase project.
@@ -88,7 +99,7 @@ Sync uses [Supabase](https://supabase.com) for the database and email sign-in. U
 
 **Setup**
 1. Create a free project at supabase.com and pick a region near your users.
-2. **SQL Editor** → paste `supabase/schema.sql` → **Run**.
+2. **SQL Editor** → paste `supabase/schema.sql` → **Run**. It's safe to run again; do that after an update that changes it.
 3. **Authentication → URL Configuration**: set **Site URL** to `https://danyols.github.io/lists/app/`, and add the same address under **Redirect URLs**. This is where the emailed sign-in link sends people.
 4. Optional, for 6-digit codes. Supabase only lets you edit templates after step 5. **Authentication → Emails → Templates**: in both **Magic link** and **Confirm signup**, make the email show the code, for example:
    `<h2>Your Lists code</h2><p>{{ .Token }}</p>`
