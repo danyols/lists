@@ -1,0 +1,10 @@
+{
+  "name": "lists",
+  "private": true,
+  "description": "Tests only. The app itself has no build step and no dependencies to install.",
+  "scripts": { "test": "playwright test" },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.63.0"
+  }
+}

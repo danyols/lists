@@ -9,7 +9,7 @@ Deployed with GitHub Pages from the `main` branch. Every push to `main` goes liv
 - **Add** – tap anywhere on the list and start typing. Press return for the next item; return on an empty line closes the keyboard.
 - **Sub-items** – tap the faint circle on the new-item line (or press Tab, or start with "- ") to add an item under the one above. Checking off an item checks off its sub-items. Return on an empty sub-item line goes back out a level.
 - **Move** – press and hold an item, then drag it up or down (with a mouse, just drag). Its sub-items come along. Drag right to make it a sub-item, left to move it back out. Dropping an item between sub-items makes it one of them.
-- **Insert, edit, delete** – press and hold an item and let go to open its menu (on a computer, right-click or use the ••• that appears on hover): Add item below, Add sub-item, Edit, Delete.
+- **Insert, edit, delete** – press and hold an item and let go to open its menu (on a computer, right-click or use the ••• that appears on hover): Add item below, Add sub-item, Edit, Delete, and arrows that move it without dragging.
 - **Voice** – tap the mic on the new-item line and speak. "Eggs, milk and bread" or "add sunscreen then towels" adds each one as its own item, with Undo. It uses the browser's built-in speech recognition, so it splits on commas, "and" and "then"; an item like "mac and cheese" gets split in two.
 - **Offline** – the app and your lists are stored on the device, so it opens and works with no connection. With sync on, changes upload when you're back online.
 - **Strike through** – tap an item. Tap the × on a struck item to remove it.
@@ -17,7 +17,9 @@ Deployed with GitHub Pages from the `main` branch. Every push to `main` goes liv
 - **All lists** – tap the square button with the count, or pinch in. Tap a card to open it. Swipe a card sideways (or tap ×) to delete it, with Undo. Pinch out to go back.
 - **Account** – **Sign in** is at the top of every list. Once you're signed in it becomes a cloud icon, which shows sync status and **Sign out**.
 - **Appearance** – the button at the top right cycles Auto / Light / Dark.
-- **List options (•••)** – Show on lock screen, Clear completed, Delete list.
+- **List options (•••)** – Show on lock screen, Clear completed, Delete list, Export all lists, Import lists.
+- **Export and import** – Export saves every list to one file (on a phone, through the share sheet). Import adds the lists from that file. It never changes or replaces lists you already have, skips exact copies, and can be undone. Without sync, your lists exist only in this browser, so export now and then.
+- **Accessibility** – works with a keyboard and is labelled for screen readers. Pinch out to zoom. On a keyboard: Tab to an item, Space checks it off, Alt+↑/↓ moves it, Ctrl/Cmd+Z undoes a delete.
 
 Your lists are saved on the device. If sync is set up (below), people can sign in with their email to see their lists on every device.
 
@@ -45,11 +47,25 @@ It shows the items you haven't checked off. To show a different list, type its n
 
 The script holds a long random secret that can only *read* your lists (`widget_tokens` table and `widget_lists` function in `supabase/widget.sql`). **Turn off lock screen widgets** in the cloud menu deletes every secret, which stops all of them.
 
+## Speed
+- About 26 KB to open (compressed). The sync library (57 KB more) loads only for people who are signed in or open the sign-in screen.
+- After the first visit the app opens from a copy saved on the device, then checks for a newer version in the background.
+
+When releasing a change to anything in `app/`, raise the number in `app/sw.js`.
+
 ## Run locally
 ```
 python3 -m http.server
 ```
 Then open http://localhost:8000 (landing page) or http://localhost:8000/app/ (the app).
+
+## Tests
+```
+npm install
+npx playwright install chromium
+npm test
+```
+They run the real app in a browser: touch, mouse and keyboard, sync between two devices (with a stand-in for Supabase), offline, export and import, the widget script, accessibility checks ([axe](https://github.com/dequelabs/axe-core)), and limits on download size and speed. GitHub runs them on every push. The app itself needs none of this; it has no build step.
 
 ## Sync across devices (optional)
 

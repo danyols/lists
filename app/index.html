@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -16,21 +16,27 @@
 <script>(t => { if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; })(localStorage.getItem('lists.theme'));</script>
 <style>
   :root {
-    --bg: #ffffff; --fg: #111111; --muted: #9a9aa0; --line: #efeff1;
+    --bg: #ffffff; --fg: #111111; --muted: #6b6b70; --ring: #8e8e93; --red: #d70015; --line: #efeff1;
     --card: #f5f5f6; --sheet: #ffffff; --shade: rgba(0,0,0,.25);
     --kb: 0px;
     color-scheme: light dark;
   }
   :root[data-theme="light"] { color-scheme: light; }
   :root[data-theme="dark"] {
-    --bg: #000000; --fg: #f2f2f2; --muted: #6e6e73; --line: #1c1c1e;
+    --bg: #000000; --fg: #f2f2f2; --muted: #98989d; --ring: #7c7c80; --red: #ff6961; --line: #1c1c1e;
     --card: #141416; --sheet: #1c1c1e; --shade: rgba(0,0,0,.55); color-scheme: dark;
   }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme]) { --bg: #000000; --fg: #f2f2f2; --muted: #6e6e73; --line: #1c1c1e;
+    :root:not([data-theme]) { --bg: #000000; --fg: #f2f2f2; --muted: #98989d; --ring: #7c7c80; --red: #ff6961; --line: #1c1c1e;
             --card: #141416; --sheet: #1c1c1e; --shade: rgba(0,0,0,.55); }
   }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  /* manipulation: pinch to zoom works, double-tap zoom (easy to trigger by accident here) doesn't */
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  :focus-visible { outline: 2px solid var(--fg); outline-offset: 3px; border-radius: 6px; }
+  /* no ring after a tap or click, and none around things focused only so screen readers start there */
+  .pointer :focus-visible, [tabindex="-1"]:focus, #pager input:focus { outline: none; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
   [hidden] { display: none !important; }
   html, body {
     margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg);
@@ -64,7 +70,7 @@
   .theme svg { width: 22px; height: 22px; }
   .head { gap: 4px; }
   .phantom { cursor: default; }
-  .phantom .title { color: var(--muted); opacity: .6; }
+  .phantom .title { color: var(--muted); }
 
   .items { list-style: none; margin: 0 auto; padding: 0; }
   .items li {
@@ -73,7 +79,7 @@
   }
   .check {
     flex: 0 0 auto; width: 20px; height: 20px; margin-top: 2px; border-radius: 50%;
-    border: 1.5px solid var(--muted); position: relative; transition: background .15s, border-color .15s;
+    border: 1.5px solid var(--ring); position: relative; transition: background .15s, border-color .15s;
   }
   .text { flex: 1; min-width: 0; overflow-wrap: anywhere; transition: color .15s; }
   .del { flex: 0 0 auto; width: 24px; height: 24px; margin-top: -1px; color: var(--muted); font-size: 20px; visibility: hidden; }
@@ -85,7 +91,7 @@
   li.done .text { color: var(--muted); text-decoration: line-through; }
   li.done .del { visibility: visible; }
   .ghost { display: flex; align-items: center; gap: 14px; padding: 12px 0; }
-  .ghost .check { opacity: .35; margin-top: 0; cursor: pointer; }
+  .ghost .check { opacity: .6; margin-top: 0; cursor: pointer; }
   /* sub-bullets: one level in, slightly smaller circle */
   .items li.sub, .ghost.sub { padding-left: 34px; }
   li.sub .check, .ghost.sub .check { width: 16px; height: 16px; margin-top: 4px; }
@@ -96,10 +102,13 @@
   .items li.lifted { position: relative; z-index: 3; background: var(--bg); border-bottom-color: transparent; cursor: grabbing; }
   .items.dragging li:not(.lifted) { opacity: .5; }
   .items li.inline input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 0; }
-  .items li.inline .check { opacity: .35; }
-  .opt { display: none; }
+  .items li.inline .check { opacity: .6; }
+  /* on touch screens holding an item opens its menu; this button is there for screen readers and keyboards */
+  .items li { position: relative; }
+  .opt:not(:focus-visible) { position: absolute; right: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .opt { color: var(--muted); font-size: 15px; line-height: 1; }
   @media (hover: hover) and (pointer: fine) {
-    .opt { display: block; flex: 0 0 auto; width: 24px; height: 24px; color: var(--muted); font-size: 15px; line-height: 1; opacity: 0; }
+    .opt, .opt:not(:focus-visible) { position: static; flex: 0 0 auto; width: 24px; height: 24px; clip-path: none; opacity: 0; }
     li:hover .opt, .opt:focus-visible { opacity: 1; }
   }
   .acct-top { flex: 0 0 auto; height: 36px; min-width: 36px; color: var(--muted); display: grid; place-items: center; }
@@ -107,7 +116,7 @@
   .acct-top.out { padding: 0 14px; margin-right: 4px; border-radius: 18px; background: var(--card); color: var(--fg); font-size: 14px; font-weight: 600; white-space: nowrap; }
   .mic { flex: 0 0 auto; width: 32px; height: 32px; margin: -6px -4px -6px 0; border-radius: 50%; color: var(--muted); display: grid; place-items: center; }
   .mic svg { width: 20px; height: 20px; }
-  .mic.on { color: #ff3b30; animation: pulse 1.2s ease-in-out infinite; }
+  .mic.on { color: var(--red); animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .4; } }
   .ghost input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 0; }
   .ghost input::placeholder { color: var(--muted); }
@@ -121,7 +130,7 @@
   #bar > * { pointer-events: auto; }
   #dots { display: flex; justify-content: center; align-items: center; }
   #dots button { padding: 8px 4px; display: grid; place-items: center; }
-  #dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); opacity: .35; transition: opacity .2s; }
+  #dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); opacity: .5; transition: opacity .2s; }
   #dots button:hover i { opacity: .7; }
   #dots .on i { opacity: 1; }
 
@@ -177,7 +186,8 @@
   }
   .card.dragging { transition: none; }
   .card.cur { outline-color: var(--fg); }
-  .card-title { font-weight: 700; font-size: 15px; margin-right: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-title { display: block; width: calc(100% - 26px); text-align: left; font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-title:focus-visible { outline-offset: -2px; }
   .card ul { list-style: none; margin: 8px 0 0; padding: 0; font-size: 12px; line-height: 1.55; }
   .card li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .card li.done { color: var(--muted); text-decoration: line-through; }
@@ -206,8 +216,13 @@
   .sheet .group { background: var(--sheet); border-radius: 14px; overflow: hidden; margin-top: 8px; }
   .sheet .group button { display: block; width: 100%; padding: 16px; text-align: center; border-top: 1px solid var(--line); }
   .sheet .group button:first-child { border-top: 0; }
-  .sheet .danger { color: #ff3b30; }
+  .sheet .danger { color: var(--red); }
   .sheet .cancel { font-weight: 600; }
+  .sheet .group button:focus-visible { outline-offset: -4px; border-radius: 14px; }
+  .sheet .moves { display: flex; }
+  .sheet .group .moves button { flex: 1; border-top: 0; border-left: 1px solid var(--line); font-size: 19px; line-height: 1.25; }
+  .sheet .group .moves button:first-child { border-left: 0; }
+  .sheet [aria-disabled="true"] { opacity: .3; }
 
   /* ---- account sheet ---- */
   #acct { position: fixed; inset: 0; z-index: 20; background: var(--shade); opacity: 0; pointer-events: none; transition: opacity .2s; }
@@ -219,7 +234,7 @@
   }
   #acct.open .panel { transform: none; }
   #acct .box { background: var(--sheet); border-radius: 14px; padding: 22px 20px 18px; }
-  #acct h3 { margin: 0 0 6px; font-size: 19px; }
+  #acct h2 { margin: 0 0 6px; font-size: 19px; }
   #acct p { margin: 0 0 16px; color: var(--muted); font-size: 15px; }
   #acct p b { color: var(--fg); font-weight: 600; }
   #acct input {
@@ -230,14 +245,14 @@
   #acct .primary { display: block; width: 100%; height: 48px; border-radius: 12px; background: var(--fg); color: var(--bg); font-weight: 600; }
   #acct .primary:disabled { opacity: .5; }
   #acct .link { display: block; margin: 12px auto 0; color: var(--muted); font-size: 15px; }
-  #acct .danger-btn { display: block; width: 100%; height: 48px; border-radius: 12px; background: var(--card); color: #ff3b30; font-weight: 600; }
-  #acct .err { color: #ff3b30; font-size: 14px; margin: 10px 0 0; min-height: 0; }
+  #acct .danger-btn { display: block; width: 100%; height: 48px; border-radius: 12px; background: var(--card); color: var(--red); font-weight: 600; }
+  #acct .err { color: var(--red); font-size: 14px; margin: 10px 0 0; min-height: 0; }
   #acct ol { margin: 0 0 16px; padding-left: 20px; color: var(--muted); font-size: 15px; }
   #acct ol li { margin-bottom: 6px; }
   #acct ol b, #acct ol a { color: var(--fg); }
   #acct .small { font-size: 13px; margin: 12px 0 0; }
   #acct textarea { width: 100%; height: 120px; margin-top: 10px; border: 0; border-radius: 12px; padding: 10px;
-    background: var(--card); color: var(--fg); font: 11px/1.4 ui-monospace, Menlo, monospace; -webkit-user-select: text; user-select: text; }
+    background: var(--card); color: var(--fg); font: 16px/1.4 ui-monospace, Menlo, monospace; -webkit-user-select: text; user-select: text; }
   #acct .close { display: block; width: 100%; margin-top: 8px; padding: 16px; background: var(--sheet); border-radius: 14px; font-weight: 600; }
 
   /* ---- toast ---- */
@@ -249,12 +264,12 @@
   }
   #toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
   #toast button { color: inherit; font-weight: 700; }
-  #toast.plain button { display: none; }
 </style>
 </head>
 <body>
 
 <main id="pager" aria-label="Lists"></main>
+<header class="sr"><h1>Lists</h1><div id="say" role="status"></div></header>
 <button class="nav prev" aria-label="Previous list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
 <button class="nav next" aria-label="Next list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
 
@@ -263,7 +278,7 @@
   <button type="button" id="tabs-btn" class="sq" aria-label="Show all lists"><span>1</span></button>
 </div>
 
-<section id="overview" aria-label="All lists" aria-hidden="true">
+<section id="overview" role="dialog" aria-modal="true" aria-label="All lists" tabindex="-1" inert>
   <div id="ov-head"><h2>Lists</h2><button id="acct-btn" hidden aria-label="Sync"></button></div>
   <div id="grid"></div>
   <div id="ov-bar">
@@ -273,19 +288,31 @@
   </div>
 </section>
 
-<div id="sheet" class="sheet" aria-hidden="true">
-  <div class="panel">
+<div id="sheet" class="sheet" inert>
+  <div class="panel" role="dialog" aria-modal="true" aria-label="List options" tabindex="-1">
     <div class="group">
       <button data-act="widget">Show on lock screen</button>
       <button data-act="clear">Clear completed</button>
       <button data-act="delete" class="danger">Delete list</button>
     </div>
+    <div class="group">
+      <button data-act="export">Export all lists</button>
+      <button data-act="import">Import lists</button>
+    </div>
     <div class="group"><button data-act="cancel" class="cancel">Cancel</button></div>
   </div>
 </div>
 
-<div id="imenu" class="sheet" aria-hidden="true">
-  <div class="panel">
+<div id="imenu" class="sheet" inert>
+  <div class="panel" role="dialog" aria-modal="true" aria-label="Item options" tabindex="-1">
+    <div class="group">
+      <div class="moves" role="group" aria-label="Move">
+        <button data-move="up" aria-label="Move up">↑</button>
+        <button data-move="down" aria-label="Move down">↓</button>
+        <button data-move="out" aria-label="Move out of sub-item">←</button>
+        <button data-move="in" aria-label="Make sub-item">→</button>
+      </div>
+    </div>
     <div class="group">
       <button data-act="below">Add item below</button>
       <button data-act="sub">Add sub-item</button>
@@ -296,11 +323,12 @@
   </div>
 </div>
 
-<div id="acct" aria-hidden="true">
-  <div class="panel"><div class="box" id="acct-box"></div><button class="close" id="acct-close">Close</button></div>
+<div id="acct" inert>
+  <div class="panel" role="dialog" aria-modal="true" aria-label="Account and sync" tabindex="-1"><div class="box" id="acct-box"></div><button class="close" id="acct-close">Close</button></div>
 </div>
 
-<div id="toast" role="status"><span></span><button>Undo</button></div>
+<div id="toast" role="status"><span></span><button hidden>Undo</button></div>
+<input type="file" id="file" accept=".json,application/json" aria-label="Backup file" hidden>
 
 <script src="config.js"></script>
 <script src="sync.js"></script>
@@ -343,18 +371,76 @@
 
   const pager = $('#pager'), dots = $('#dots'), tabsBtn = $('#tabs-btn');
   const overview = $('#overview'), grid = $('#grid'), sheet = $('#sheet'), toast = $('#toast');
+  const imenu = $('#imenu'), acct = $('#acct');
+
+  /* ---------- keyboard and screen readers ---------- */
+  document.addEventListener('pointerdown', () => document.documentElement.classList.add('pointer'), true);
+  document.addEventListener('keydown', () => document.documentElement.classList.remove('pointer'), true);
+  // Read a short message out loud in a screen reader.
+  let sayTimer;
+  function say(msg) { const el = $('#say'); el.textContent = ''; clearTimeout(sayTimer); sayTimer = setTimeout(() => { el.textContent = msg; }, 60); }
+  const isField = el => !!el && /^(INPUT|TEXTAREA)$/.test(el.tagName);
+
+  // Things that open on top of the list. Only the top one can be reached; the rest is inert.
+  const layers = [];
+  function syncInert() {
+    const top = layers.length ? layers[layers.length - 1].el : null;
+    for (const el of [pager, $('.nav.prev'), $('.nav.next'), $('#bar')]) el.inert = !!top;
+    for (const el of [overview, sheet, imenu, acct]) el.inert = el !== top;
+  }
+  function openLayer(el, back = document.activeElement) {
+    if (layers.some(x => x.el === el)) return;
+    if (document.activeElement) document.activeElement.blur();      // keeps anything half-typed
+    const li = back && back.closest('li[data-item]');
+    layers.push({ el, back, item: li ? `li[data-item="${li.dataset.item}"] ` : '' });
+    el.classList.add('open');
+    syncInert();
+    (el.querySelector('.panel') || el).focus({ preventScroll: true });
+  }
+  function closeLayer(el) {
+    const i = layers.findIndex(x => x.el === el); if (i < 0) return;
+    const [{ back, item }] = layers.splice(i, 1);
+    if (document.activeElement) document.activeElement.blur();
+    el.classList.remove('open');
+    syncInert();
+    // Put focus back where it was. Not in a text field: that would pop the keyboard up.
+    if (!back || back === document.body || isField(back)) return;
+    const page = pager.children[state.current];
+    const to = back.isConnected ? back : back.classList[0] && page && page.querySelector(item + '.' + back.classList[0]);
+    if (to) to.focus({ preventScroll: true });
+  }
+  // Redrawing replaces the buttons, so put focus back on the same one.
+  function keepFocus(draw) {
+    const a = document.activeElement, on = a && pager.contains(a) && !isField(a);
+    const cls = on && a.classList[0], li = on && a.closest('li[data-item]'), page = on && a.closest('.page');
+    const list = page && page.dataset.list;
+    draw();
+    if (!cls) return;
+    const p = pager.querySelector(`[data-list="${list}"]`) || pager.children[state.current];
+    const el = p && p.querySelector((li ? `li[data-item="${li.dataset.item}"] ` : '') + '.' + cls);
+    if (el) el.focus({ preventScroll: true });
+  }
+  // After removing an item: focus the one that took its place.
+  function focusItem(l, i) {
+    const page = pager.querySelector(`[data-list="${l.id}"]`), it = l.items[Math.min(i, l.items.length - 1)];
+    const el = page && page.querySelector(it ? `li[data-item="${it.id}"] .check` : '.more');
+    if (el) el.focus({ preventScroll: true });
+  }
 
   /* ---------- rendering ---------- */
   const itemHTML = i =>
-    `<li data-item="${i.id}" class="${i.done ? 'done' : ''}${i.sub ? ' sub' : ''}"><span class="check"></span>` +
-    `<span class="text">${esc(i.text)}</span><button class="opt" aria-label="Item options">•••</button><button class="del" aria-label="Remove">×</button></li>`;
+    `<li data-item="${i.id}" class="${i.done ? 'done' : ''}${i.sub ? ' sub' : ''}">` +
+    `<button class="check" role="checkbox" aria-checked="${!!i.done}" aria-label="${esc(i.text)}${i.sub ? ', sub-item' : ''}"></button>` +
+    `<span class="text" aria-hidden="true">${esc(i.text)}</span><button class="opt" aria-label="Options for ${esc(i.text)}">•••</button>` +
+    `<button class="del" aria-label="Remove ${esc(i.text)}">×</button></li>`;
+  const subCheck = on => `<button class="check" aria-pressed="${!!on}" aria-label="Sub-item" title="Make it a sub-item"></button>`;
 
   const pageInner = l =>
     `<div class="head"><input class="title" value="${esc(l.title)}" placeholder="Untitled" enterkeyhint="done" aria-label="List name">` +
-    acctTop() + `<button class="theme" aria-label="Appearance">${themeIcon()}</button>` +
+    acctTop() + `<button class="theme" aria-label="Appearance: ${theme}">${themeIcon()}</button>` +
     `<button class="more" aria-label="List options">•••</button></div>` +
-    `<ul class="items">${l.items.map(itemHTML).join('')}</ul>` +
-    `<div class="ghost"><span class="check" title="Tap to make a sub-item"></span><input class="new" enterkeyhint="next" autocomplete="off" ` +
+    `<ul class="items" role="list">${l.items.map(itemHTML).join('')}</ul>` +
+    `<div class="ghost">${subCheck(false)}<input class="new" enterkeyhint="next" autocomplete="off" ` +
     `aria-label="New item" placeholder="${l.items.length ? '' : 'Tap anywhere to add'}">` +
     (Voice ? `<button class="mic" aria-label="Add by voice">${MIC}</button>` : '') + `</div>`;
 
@@ -387,38 +473,46 @@
     const i = state.current + d;
     if (i < 0) return;
     if (i < state.lists.length) return goTo(i);
-    if (hasPhantom()) pager.scrollTo({ left: state.lists.length * pager.clientWidth, behavior: 'smooth' });
+    if (hasPhantom()) pager.scrollTo({ left: state.lists.length * pager.clientWidth, behavior: calm.matches ? 'instant' : 'smooth' });
   };
   prevBtn.addEventListener('click', () => move(-1));
   nextBtn.addEventListener('click', () => move(1));
   document.addEventListener('keydown', e => {
-    const open = overview.classList.contains('open') || sheet.classList.contains('open') || document.querySelector('#acct.open, #imenu.open');
-    if (e.key === 'Escape') {
-      if (document.querySelector('#acct.open')) return $('#acct-close').click();
-      if (imenu.classList.contains('open')) return closeItemMenu();
-      if (sheet.classList.contains('open')) return closeSheet();
-      if (overview.classList.contains('open')) return closeOverview();
+    const top = layers.length && layers[layers.length - 1].el;
+    if (e.key === 'Escape' && top) {
+      if (top === acct) return state.choosing && sync.status().email ? undefined : closeAcct();
+      return top === overview ? closeOverview() : closeLayer(top);
     }
     const a = document.activeElement;
-    if (open || e.metaKey || e.ctrlKey || e.altKey || (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'))) return;
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && undo && !isField(a)) { e.preventDefault(); return runUndo(); }
+    if (top || e.metaKey || e.ctrlKey || e.altKey || isField(a)) return;
     if (e.key === 'ArrowLeft') { e.preventDefault(); move(-1); }
     if (e.key === 'ArrowRight') { e.preventDefault(); move(1); }
   });
   function renderAll() {
-    pager.innerHTML = state.lists.map(l => `<section class="page" data-list="${l.id}">${pageInner(l)}</section>`).join('');
-    syncPhantom();
-    renderChrome();
-    goTo(state.current, false);
+    keepFocus(() => {
+      pager.innerHTML = state.lists.map(l =>
+        `<section class="page" data-list="${l.id}" aria-label="${esc(l.title || 'Untitled')}">${pageInner(l)}</section>`).join('');
+      syncPhantom();
+      goTo(state.current, false);
+    });
   }
   function renderPage(l) {
     const el = pager.querySelector(`[data-list="${l.id}"]`);
-    if (el) el.innerHTML = pageInner(l);
+    if (el) keepFocus(() => { el.innerHTML = pageInner(l); });
   }
   function renderChrome() {
     const n = state.lists.length;
     dots.innerHTML = n > 1 ? state.lists.map((l, i) =>
-      `<button class="${i === state.current ? 'on' : ''}" data-i="${i}" aria-label="${esc(l.title || 'Untitled')}"><i></i></button>`).join('') : '';
+      `<button class="${i === state.current ? 'on' : ''}" data-i="${i}"${i === state.current ? ' aria-current="true"' : ''} aria-label="${esc(l.title || 'Untitled')}"><i></i></button>`).join('') : '';
     tabsBtn.firstElementChild.textContent = n;
+    tabsBtn.setAttribute('aria-label', `${n} list${n === 1 ? '' : 's'}, show all`);
+    // Lists that are off screen can't be reached with Tab or a screen reader.
+    [...pager.children].forEach((p, i) => {
+      const off = i !== state.current;
+      if (off && p.contains(document.activeElement)) document.activeElement.blur();
+      p.inert = off;
+    });
     renderNav();
   }
 
@@ -444,9 +538,10 @@
   }
 
   /* ---------- paging ---------- */
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   function goTo(i, smooth = true) {
     state.current = i;
-    pager.scrollTo({ left: i * pager.clientWidth, behavior: smooth ? 'smooth' : 'instant' });
+    pager.scrollTo({ left: i * pager.clientWidth, behavior: smooth && !calm.matches ? 'smooth' : 'instant' });
     renderChrome();
     save();
   }
@@ -475,7 +570,17 @@
   const ghostOf = i => pager.children[i] && pager.children[i].querySelector('.new');
   // The new-item row can be indented (a sub-item): tap its circle, press Tab, or start with "- ".
   const isSub = inp => inp.closest('.ghost, .inline').classList.contains('sub');
-  const setSub = (inp, on) => inp.closest('.ghost, .inline').classList.toggle('sub', on);
+  const setSub = (inp, on) => {
+    const row = inp.closest('.ghost, .inline');
+    row.classList.toggle('sub', on);
+    row.querySelector('.check').setAttribute('aria-pressed', on);
+  };
+  // Tab makes the line a sub-item and Shift+Tab undoes that. Any other Tab moves on as usual, so nobody gets stuck.
+  function tabSub(e, inp) {
+    const row = inp.closest('.ghost, .inline'), first = row.matches('.ghost') ? !listOf(inp).items.length : !row.previousElementSibling;
+    if (e.shiftKey ? !isSub(inp) : isSub(inp) || first) return;
+    e.preventDefault(); setSub(inp, !e.shiftKey); say(e.shiftKey ? 'Item' : 'Sub-item');
+  }
   function addTexts(inp, texts) {
     const l = listOf(inp), sub = isSub(inp), ul = inp.closest('.page').querySelector('.items');
     const added = texts.map(t => t.trim()).filter(Boolean).map(text => ({ id: uid(), text, done: false, ...(sub ? { sub: true } : {}) }));
@@ -492,6 +597,7 @@
     if (/^[-•*]\s+/.test(text)) { text = text.replace(/^[-•*]\s+/, ''); setSub(inp, true); }
     inp.value = '';
     addTexts(inp, [text]);
+    say(`Added ${text}`);
   }
   // Items under a top-level item (until the next top-level one).
   function childrenOf(l, idx) {
@@ -504,7 +610,7 @@
   pager.addEventListener('click', e => {
     const page = e.target.closest('.page'); if (!page || page.classList.contains('phantom')) return;
     const l = listOf(page);
-    if (held) { held = false; return; }          // end of a hold or drag, not a tap
+    if (held) { held = false; if (e.detail) return; }   // end of a hold or drag, not a tap (0 = keyboard)
     if (e.target.closest('.acct-top')) return openAcct();
     if (e.target.closest('.theme')) return cycleTheme();
     if (e.target.closest('.more')) return openSheet();
@@ -517,7 +623,7 @@
     if (!li) return page.querySelector('.new').focus();
     if (e.target.closest('.opt')) return openItemMenu(l, li.dataset.item);
     const idx = l.items.findIndex(x => x.id === li.dataset.item);
-    if (e.target.closest('.del')) { l.items.splice(idx, 1); edited(l); renderPage(l); syncPhantom(); return; }
+    if (e.target.closest('.del')) { l.items.splice(idx, 1); edited(l); renderPage(l); syncPhantom(); return focusItem(l, idx); }
     const it = l.items[idx];
     it.done = !it.done;
     // checking off an item checks off its sub-items too (and unchecking brings them back)
@@ -533,7 +639,7 @@
   pager.addEventListener('pointerdown', e => {
     held = false;
     const li = e.target.closest('li[data-item]');
-    if (lift || !li || e.button || !e.isPrimary || e.target.closest('button')) return;
+    if (lift || !li || e.button || !e.isPrimary || e.target.closest('button:not(.check)')) return;
     cancelPress();
     press = { li, x: e.clientX, y: e.clientY, id: e.pointerId, mouse: e.pointerType === 'mouse' };
     press.timer = setTimeout(startLift, 350);
@@ -605,22 +711,60 @@
   pager.addEventListener('contextmenu', e => {
     const li = e.target.closest('li[data-item]'); if (!li) return;
     e.preventDefault();
-    if (e.pointerType === 'mouse' && !lift) openItemMenu(listOf(li), li.dataset.item);
+    if (e.pointerType !== 'touch' && !lift && !held) openItemMenu(listOf(li), li.dataset.item);
   });
 
   /* ---------- item menu: insert, sub-item, edit, delete ---------- */
-  const imenu = $('#imenu');
   let menuAt = null;
   function openItemMenu(l, id) {
     const it = l.items.find(x => x.id === id); if (!it) return;
-    if (document.activeElement) document.activeElement.blur();
     menuAt = { listId: l.id, id, t: Date.now() };
-    imenu.querySelector('[data-act="sub"]').hidden = !!it.sub;      // one level of sub-items
-    imenu.classList.add('open'); imenu.setAttribute('aria-hidden', 'false');
+    menuState(l, it);
+    openLayer(imenu, pager.querySelector(`li[data-item="${id}"] .check`));
   }
-  function closeItemMenu() { imenu.classList.remove('open'); imenu.setAttribute('aria-hidden', 'true'); }
+  function menuState(l, it) {
+    imenu.querySelector('.panel').setAttribute('aria-label', `Options for ${it.text}`);
+    imenu.querySelector('[data-act="sub"]').hidden = !!it.sub;      // one level of sub-items
+    imenu.querySelectorAll('[data-move]').forEach(b => b.setAttribute('aria-disabled', !moved(l, it, b.dataset.move)));
+  }
+  function closeItemMenu() { closeLayer(imenu); }
+
+  // The same moves as dragging, for the menu's arrows and Alt+Up/Down.
+  // Returns the items in their new order (and whether it's a sub-item), or null if it can't move that way.
+  function moved(l, it, way) {
+    const a = l.items.slice(), i = a.indexOf(it), n = 1 + childrenOf(l, i).length;
+    let sub = !!it.sub;
+    if (way === 'in') { if (sub || !i) return null; sub = true; }
+    if (way === 'out') { if (!sub) return null; sub = false; }
+    if (way === 'up') {
+      let to = i - 1;
+      if (!sub) while (to > 0 && a[to].sub) to--;
+      if (to < (sub ? 1 : 0)) return null;
+      a.splice(to, 0, ...a.splice(i, n));
+    }
+    if (way === 'down') {
+      let skip = 1;
+      if (i + n >= a.length) return null;
+      if (!sub) while (a[i + n + skip] && a[i + n + skip].sub) skip++;
+      const block = a.splice(i, n); a.splice(i + skip, 0, ...block);
+    }
+    return { items: a, sub };
+  }
+  function moveItem(l, it, way) {
+    const to = moved(l, it, way);
+    if (!to) return say('Can’t move that way');
+    l.items = to.items; if (to.sub) it.sub = true; else delete it.sub;
+    edited(l); renderPage(l);
+    const li = pager.querySelector(`li[data-item="${it.id}"]`); if (li) li.scrollIntoView({ block: 'center' });
+    say(way === 'in' ? 'Now a sub-item' : way === 'out' ? 'No longer a sub-item' : `Moved to ${l.items.indexOf(it) + 1} of ${l.items.length}`);
+  }
   imenu.addEventListener('click', e => {
-    const act = e.target.dataset.act;
+    const act = e.target.dataset.act, way = e.target.dataset.move;
+    if (way) {                       // stays open, so it can be tapped again
+      const l = state.lists.find(x => x.id === menuAt.listId), it = l && l.items.find(x => x.id === menuAt.id);
+      if (!it) return closeItemMenu();
+      moveItem(l, it, way); return menuState(l, it);
+    }
     if (e.target === imenu && Date.now() - menuAt.t < 350) return;   // the tap that opened it
     if (e.target !== imenu && !act) return;
     closeItemMenu();
@@ -631,7 +775,7 @@
       const was = l.items.slice();
       const gone = [l.items[idx], ...childrenOf(l, idx)];
       l.items = l.items.filter(x => !gone.includes(x));
-      edited(l); renderPage(l); syncPhantom();
+      edited(l); renderPage(l); syncPhantom(); focusItem(l, idx);
       undo = () => {
         const back = was.filter(x => gone.includes(x) || l.items.some(y => y.id === x.id)).map(x => l.items.find(y => y.id === x.id) || x);
         l.items = back.concat(l.items.filter(x => !back.includes(x)));
@@ -647,7 +791,7 @@
   function openLine(l, idx, { sub = false, edit = false }) {
     const it = l.items[idx], kids = edit ? [] : childrenOf(l, idx), after = kids.length ? kids[kids.length - 1] : it;
     const el = pager.querySelector(`[data-list="${l.id}"] li[data-item="${after.id}"]`); if (!el) return;
-    el.insertAdjacentHTML('afterend', `<li class="inline${sub || it.sub ? ' sub' : ''}"><span class="check"></span>` +
+    el.insertAdjacentHTML('afterend', `<li class="inline${sub || it.sub ? ' sub' : ''}">${subCheck(sub || it.sub)}` +
       `<input class="line" enterkeyhint="${edit ? 'done' : 'next'}" autocomplete="off" aria-label="${edit ? 'Edit item' : 'New item'}"></li>`);
     const inp = el.nextElementSibling.querySelector('input');
     if (edit) { inp.dataset.edit = it.id; inp.value = it.text; el.hidden = true; }
@@ -673,8 +817,9 @@
     edited(l);
     row.insertAdjacentHTML('beforebegin', itemHTML(item));
     inp.value = '';
+    say(`Added ${text}`);
   }
-  pager.addEventListener('mousedown', e => { if (e.target.closest('li.inline') && e.target.tagName !== 'INPUT') e.preventDefault(); });
+  pager.addEventListener('mousedown', e => { if (e.target.closest('li.inline, .ghost') && e.target.tagName !== 'INPUT') e.preventDefault(); });
   pager.addEventListener('focusout', e => {
     const inp = e.target;
     if (!inp.classList.contains('line') || inp.dataset.closed) return;
@@ -688,16 +833,27 @@
     if (!e.target.classList.contains('title')) return;
     const l = state.lists.find(x => x.id === e.target.closest('.page').dataset.list);
     l.title = e.target.value; edited(l); syncPhantom();
+    e.target.closest('.page').setAttribute('aria-label', l.title || 'Untitled');
   });
   pager.addEventListener('keydown', e => {
     const inp = e.target;
     if (inp.classList.contains('line')) {
-      if (e.key === 'Tab') { e.preventDefault(); setSub(inp, !e.shiftKey); }
-      if (e.key === 'Enter') { e.preventDefault(); if (inp.dataset.edit || !inp.value.trim()) inp.blur(); else commitLine(inp); }
-      if (e.key === 'Escape') { inp.value = ''; inp.blur(); }
+      const row = inp.closest('li'), l = listOf(row);
+      const done = () => {             // back to the item this line belongs to
+        const prev = row.previousElementSibling, at = l.items.findIndex(x => x.id === (inp.dataset.edit || (prev && prev.dataset.item)));
+        inp.blur(); focusItem(l, Math.max(0, at));
+      };
+      if (e.key === 'Tab') tabSub(e, inp);
+      if (e.key === 'Enter') { e.preventDefault(); if (inp.dataset.edit || !inp.value.trim()) done(); else commitLine(inp); }
+      if (e.key === 'Escape') { inp.value = ''; done(); }
       return;
     }
-    if (e.key === 'Tab' && inp.classList.contains('new')) { e.preventDefault(); setSub(inp, !e.shiftKey); return; }
+    const on = e.altKey && /^Arrow(Up|Down)$/.test(e.key) && inp.closest('li[data-item]');
+    if (on) {
+      const l = listOf(on), it = l.items.find(x => x.id === on.dataset.item);
+      e.preventDefault(); return moveItem(l, it, e.key === 'ArrowUp' ? 'up' : 'down');
+    }
+    if (e.key === 'Tab' && inp.classList.contains('new')) return tabSub(e, inp);
     if (e.key === 'Backspace' && inp.classList.contains('new') && !inp.value && isSub(inp)) { e.preventDefault(); setSub(inp, false); return; }
     if (e.key !== 'Enter') return;
     if (inp.classList.contains('title')) { e.preventDefault(); inp.closest('.page').querySelector('.new').focus(); }
@@ -785,27 +941,91 @@
     };
     showToast(`Deleted “${l.title || 'Untitled'}”`);
   }
+  const undoBtn = toast.querySelector('button');
   function showToast(msg, canUndo = true) {
     if (!canUndo) undo = null;
-    toast.classList.toggle('plain', !canUndo);
+    undoBtn.hidden = !canUndo;
     toast.firstElementChild.textContent = msg;
     toast.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { toast.classList.remove('show'); undo = null; }, canUndo ? 4500 : 1400);
+    hideSoon(canUndo ? 6000 : 1800);
   }
-  toast.querySelector('button').addEventListener('click', () => {
-    if (undo) undo(); undo = null; toast.classList.remove('show');
-  });
+  function hideSoon(ms) { clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, ms); }
+  function hideToast() { clearTimeout(toastTimer); toast.classList.remove('show'); undo = null; undoBtn.hidden = true; }
+  function runUndo() { const f = undo; hideToast(); if (f) { f(); say('Undone'); } }
+  undoBtn.addEventListener('click', runUndo);
+  toast.addEventListener('focusin', () => clearTimeout(toastTimer));      // don't vanish while someone is on it
+  toast.addEventListener('focusout', () => { if (toast.classList.contains('show')) hideSoon(3000); });
 
   /* ---------- sheet ---------- */
-  function openSheet() { document.activeElement.blur(); sheet.classList.add('open'); sheet.setAttribute('aria-hidden', 'false'); }
-  function closeSheet() { sheet.classList.remove('open'); sheet.setAttribute('aria-hidden', 'true'); }
+  function openSheet() { openLayer(sheet); }
+  function closeSheet() { closeLayer(sheet); }
   sheet.addEventListener('click', e => {
     const act = e.target.dataset.act;
     if (e.target === sheet || act === 'cancel') return closeSheet();
     if (act === 'widget') { closeSheet(); return openWidget(cur()); }
     if (act === 'clear') { const l = cur(); l.items = l.items.filter(x => !x.done); edited(l); renderPage(l); syncPhantom(); closeSheet(); }
     if (act === 'delete') { closeSheet(); deleteList(state.current); }
+    if (act === 'export') { closeSheet(); exportLists(); }
+    if (act === 'import') { closeSheet(); fileIn.value = ''; fileIn.click(); }
+  });
+
+  /* ---------- export and import ---------- */
+  // A backup is a plain JSON file. Importing only ever adds lists; it never changes or replaces one.
+  const fileIn = $('#file');
+  const plain = l => ({ title: l.title, items: l.items.map(i => ({ text: i.text, done: !!i.done, ...(i.sub ? { sub: true } : {}) })) });
+  async function exportLists() {
+    const lists = state.lists.filter(l => !blank(l)).map(plain);
+    if (!lists.length) return showToast('Nothing to export yet', false);
+    const d = new Date(), two = n => String(n).padStart(2, '0');
+    const name = `lists-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.json`;
+    const file = new File([JSON.stringify({ app: 'lists', version: 1, exportedAt: d.toISOString(), lists }, null, 2)], name, { type: 'application/json' });
+    // On a phone, the share sheet offers Save to Files, AirDrop, and so on.
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { return await navigator.share({ files: [file] }); }
+      catch (err) { if (err && err.name === 'AbortError') return; }      // they closed it
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    showToast(`Exported ${lists.length} list${lists.length === 1 ? '' : 's'}`, false);
+  }
+  // Reads a backup, keeping only the fields we know. Throws if it isn't one.
+  function readBackup(text) {
+    const data = JSON.parse(text);
+    if (!data || data.app !== 'lists' || !Array.isArray(data.lists)) throw new Error('not a backup');
+    return data.lists.filter(l => l && typeof l === 'object').map(l => {
+      const items = (Array.isArray(l.items) ? l.items : [])
+        .filter(i => i && typeof i.text === 'string' && i.text.trim())
+        .map(i => ({ id: uid(), text: i.text.trim(), done: i.done === true, ...(i.sub === true ? { sub: true } : {}) }));
+      if (items[0]) delete items[0].sub;
+      return { title: typeof l.title === 'string' ? l.title : '', items };
+    }).filter(l => !blank(l));
+  }
+  fileIn.addEventListener('change', async () => {
+    const f = fileIn.files[0]; if (!f) return;
+    let found;
+    try { found = readBackup(await f.text()); } catch { return showToast('That file isn’t a Lists backup', false); }
+    if (!found.length) return showToast('That backup is empty', false);
+    const have = new Set(state.lists.map(l => JSON.stringify(plain(l))));       // skip exact copies
+    const added = found.filter(l => !have.has(JSON.stringify(plain(l)))).map((l, i) => ({ ...newList(nextPos() + i), ...l }));
+    if (!added.length) return showToast('You already have these lists', false);
+    const before = state.lists;
+    state.lists = before.concat(added);
+    try { edited(...added); }
+    catch {                                                                     // storage is full
+      state.lists = before; added.forEach(l => { delete state.dirty[l.id]; });
+      return showToast('Not enough space to import that', false);
+    }
+    state.current = before.length;
+    renderAll(); pruneBlank(cur().id);
+    undo = () => {
+      state.lists = state.lists.filter(l => !added.includes(l)); added.forEach(tomb);
+      if (!state.lists.length) state.lists.push(newList(0));
+      state.current = Math.min(state.current, state.lists.length - 1);
+      edited(); renderAll();
+    };
+    showToast(`Imported ${added.length} list${added.length === 1 ? '' : 's'}`);
   });
 
   /* ---------- appearance ---------- */
@@ -840,10 +1060,10 @@
     grid.innerHTML = state.lists.map((l, i) => {
       const shown = l.items.slice(0, 9);
       return `<div class="card ${i === state.current ? 'cur' : ''}" data-i="${i}">` +
-        `<button class="x" data-del="${i}" aria-label="Delete list">×</button>` +
-        `<div class="card-title">${esc(l.title || 'Untitled')}</div>` +
-        `<ul>${shown.map(it => `<li class="${it.done ? 'done' : ''}${it.sub ? ' sub' : ''}">${esc(it.text)}</li>`).join('')}</ul>` +
-        (l.items.length > shown.length ? `<div class="n">+${l.items.length - shown.length} more</div>` : '') +
+        `<button class="x" data-del="${i}" aria-label="Delete ${esc(l.title || 'Untitled')}">×</button>` +
+        `<button class="card-title"${i === state.current ? ' aria-current="true"' : ''} aria-label="${esc(l.title || 'Untitled')}, ${l.items.length} item${l.items.length === 1 ? '' : 's'}">${esc(l.title || 'Untitled')}</button>` +
+        `<ul aria-hidden="true">${shown.map(it => `<li class="${it.done ? 'done' : ''}${it.sub ? ' sub' : ''}">${esc(it.text)}</li>`).join('')}</ul>` +
+        (l.items.length > shown.length ? `<div class="n" aria-hidden="true">+${l.items.length - shown.length} more</div>` : '') +
         `</div>`;
     }).join('') + `<button class="card new" aria-label="New list">+</button>`;
     $('#ov-count').textContent = `${state.lists.length} list${state.lists.length === 1 ? '' : 's'}`;
@@ -852,12 +1072,12 @@
     document.activeElement.blur();
     pruneBlank(null);
     renderOverview();
-    overview.classList.add('open'); overview.setAttribute('aria-hidden', 'false');
+    openLayer(overview, tabsBtn);
     const c = grid.querySelector('.card.cur'); if (c) c.scrollIntoView({ block: 'center' });
   }
   function closeOverview(i) {
     if (typeof i === 'number') goTo(i, false);
-    overview.classList.remove('open'); overview.setAttribute('aria-hidden', 'true');
+    closeLayer(overview);
   }
   tabsBtn.addEventListener('click', openOverview);
   $('#ov-done').addEventListener('click', () => closeOverview());
@@ -899,7 +1119,12 @@
   grid.addEventListener('click', e => {
     if (justDragged) return;
     const del = e.target.closest('[data-del]');
-    if (del) return deleteList(+del.dataset.del);
+    if (del) {
+      const i = +del.dataset.del;
+      deleteList(i);
+      const next = grid.querySelectorAll('.card-title');
+      return next[Math.min(i, next.length - 1)].focus({ preventScroll: true });
+    }
     if (e.target.closest('.new')) return addList();
     const card = e.target.closest('.card');
     if (card) closeOverview(+card.dataset.i);
@@ -909,21 +1134,27 @@
   let pinch = null;
   const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
   document.addEventListener('touchstart', e => {
-    if (e.touches.length === 2) pinch = { d: dist(e.touches), open: overview.classList.contains('open') };
+    // Pinching in at normal size shows all lists. Pinching out zooms, and once zoomed, pinching is all the browser's.
+    const zoomed = window.visualViewport && visualViewport.scale > 1.01;
+    pinch = null;
+    if (e.touches.length === 2 && !zoomed) pinch = { d: dist(e.touches), open: overview.classList.contains('open') };
   }, { passive: true });
   document.addEventListener('touchmove', e => {
     if (!pinch || e.touches.length !== 2) return;
-    e.preventDefault();
     const r = dist(e.touches) / pinch.d;
+    if (!pinch.ours && !pinch.open && r > 1) { pinch = null; return; }
+    pinch.ours = true;
+    e.preventDefault();
     if (!pinch.open && r < 0.72) { openOverview(); pinch = null; }
     else if (pinch.open && r > 1.35) { closeOverview(); pinch = null; }
   }, { passive: false });
   document.addEventListener('touchend', e => { if (e.touches.length < 2) pinch = null; });
-  document.addEventListener('gesturestart', e => e.preventDefault());
+  document.addEventListener('gesturestart', e => { if (overview.classList.contains('open')) e.preventDefault(); });
 
   /* ---------- keep the bar above the keyboard ---------- */
   if (window.visualViewport) {
     const fit = () => {
+      if (visualViewport.scale > 1.01) return;      // zoomed in, not a keyboard
       const off = innerHeight - visualViewport.height - visualViewport.offsetTop;
       document.documentElement.style.setProperty('--kb', Math.max(0, off) + 'px');
     };
@@ -944,7 +1175,7 @@
   }
   pager.addEventListener('focusout', () => setTimeout(() => { if (pendingRefresh) refresh(); }, 0));
 
-  const acct = $('#acct'), acctBox = $('#acct-box'), acctBtn = $('#acct-btn');
+  const acctBox = $('#acct-box'), acctBtn = $('#acct-btn');
   const CLOUD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.4 9.1 4.75 4.75 0 0 0 7 18.5z"/>';
   const cloudIcon = on => CLOUD + (on ? '<path d="M9.5 13.6l1.9 1.9 3.6-3.8"/>' : '') + '</svg>';
   let step = 'email', pendingEmail = '', acctErr = '';
@@ -954,29 +1185,33 @@
     const s = Math.round((Date.now() - t) / 1000);
     return s < 10 ? 'just now' : s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   }
+  let acctHTML = '';
   function renderAcct() {
     const st = sync ? sync.status() : { available: false };
     acctBtn.hidden = !st.available;
     acctBtn.classList.toggle('on', !!st.email);
     acctBtn.innerHTML = cloudIcon(!!st.email);
     acctBtn.setAttribute('aria-label', st.email ? 'Sync is on' : 'Sync across devices');
-    pager.querySelectorAll('.acct-top').forEach(b => { b.outerHTML = acctTop(); });
+    pager.querySelectorAll('.acct-top').forEach(b => {      // only when it changes, so it doesn't lose focus
+      if (b.classList.contains('out') !== !st.email || b.hidden !== !(st.email || st.available)) b.outerHTML = acctTop();
+    });
     if (!acct.classList.contains('open')) return;
-    const err = acctErr ? `<p class="err">${esc(acctErr)}</p>` : '';
+    const err = acctErr ? `<p class="err" role="alert">${esc(acctErr)}</p>` : '';
     $('#acct-close').hidden = !!(st.email && state.choosing);
+    let html;
     if (st.email && state.choosing) {
       const own = state.lists.filter(l => !blank(l));
       const names = own.slice(0, 3).map(l => `“${esc(l.title || 'Untitled')}”`).join(', ') + (own.length > 3 ? ` and ${own.length - 3} more` : '');
-      acctBox.innerHTML = `<h3>Add this device’s lists?</h3>` +
+      html = `<h2>Add this device’s lists?</h2>` +
         `<p>This device has ${own.length} list${own.length === 1 ? '' : 's'} from before you signed in: ${names}. Add ${own.length === 1 ? 'it' : 'them'} to <b>${esc(st.email)}</b>?</p>` +
         `<button class="primary" data-a="adopt">Add to my account</button>` +
         `<button class="link" data-a="skip">Don’t add. Remove from this device</button>`;
     } else if (view === 'widget') {
       const name = esc(widgetList ? widgetList.title || 'Untitled' : 'your list');
-      acctBox.innerHTML = !st.email
-        ? `<h3>Lock screen widget</h3><p>The widget reads your lists from your account, so turn on sync first.</p>` +
+      html = !st.email
+        ? `<h2>Lock screen widget</h2><p>The widget reads your lists from your account, so turn on sync first.</p>` +
           `<button class="primary" data-a="tosync">Turn on sync</button>`
-        : `<h3>Lock screen widget</h3><p>Show “${name}” on your lock screen or home screen with the free Scriptable app.</p>` +
+        : `<h2>Lock screen widget</h2><p>Show “${name}” on your lock screen or home screen with the free Scriptable app.</p>` +
           `<ol><li>Get <a href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener">Scriptable</a> from the App Store.</li>` +
           `<li>Tap <b>Copy script</b> below.</li>` +
           `<li>Open Scriptable, tap <b>+</b>, paste, and rename it <b>Lists</b> (tap the title at the top).</li>` +
@@ -988,28 +1223,31 @@
     } else if (st.email) {
       const line = { syncing: 'Syncing…', synced: `Synced ${when(st.lastSync)}`, offline: 'Offline. Changes will sync when you’re back online.',
                      error: `Couldn’t sync: ${esc(st.error)}` }[st.phase] || '';
-      acctBox.innerHTML = `<h3>Sync is on</h3><p>Signed in as <b>${esc(st.email)}</b><br>${line}</p>` +
+      html = `<h2>Sync is on</h2><p>Signed in as <b>${esc(st.email)}</b><br>${line}</p>` +
         `<button class="danger-btn" data-a="out">Sign out</button>${err}` +
         `<button class="link" data-a="revoke">Turn off lock screen widgets</button>`;
     } else if (step === 'code') {
-      acctBox.innerHTML = `<h3>Check your email</h3><p>We sent an email to <b>${esc(pendingEmail)}</b>. Enter the code from it, or paste its sign-in link here (press and hold the link, then Copy Link). Opening the link signs in whichever device and browser you open it on.</p>` +
-        `<form data-f="code"><input name="code" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Code or link" required>` +
+      html = `<h2>Check your email</h2><p>We sent an email to <b>${esc(pendingEmail)}</b>. Enter the code from it, or paste its sign-in link here (press and hold the link, then Copy Link). Opening the link signs in whichever device and browser you open it on.</p>` +
+        `<form data-f="code"><input name="code" aria-label="Code or sign-in link" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Code or link" required>` +
         `<button class="primary">Sign in</button></form>${err}<button class="link" data-a="back">Use a different email</button>`;
     } else {
-      acctBox.innerHTML = `<h3>Sync across devices</h3><p>Sign in with your email to see your lists on your phone, computer, anywhere. We’ll email you a sign-in link or code, no password needed. Do this once on each device.</p>` +
-        `<form data-f="email"><input name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" value="${esc(pendingEmail)}" required>` +
+      html = `<h2>Sync across devices</h2><p>Sign in with your email to see your lists on your phone, computer, anywhere. We’ll email you a sign-in link or code, no password needed. Do this once on each device.</p>` +
+        `<form data-f="email"><input name="email" type="email" aria-label="Email address" inputmode="email" autocomplete="email" placeholder="you@example.com" value="${esc(pendingEmail)}" required>` +
         `<button class="primary">Send email</button></form>${err}`;
     }
+    // Only redraw when something changed, so a sync update can't wipe what someone is typing.
+    if (html !== acctHTML) acctBox.innerHTML = acctHTML = html;
+    else acctBox.querySelectorAll('button').forEach(b => { b.disabled = false; });
   }
   function friendly(err) {
     const m = (err && err.message) || '';
     if (/rate limit|too many|for security purposes/i.test(m))
       return 'Too many sign-in emails were sent recently. Wait a bit (up to an hour) and try again, or use the link from an email you already got.';
     if (/expired|invalid/i.test(m)) return 'That code or link didn’t work. It may have expired, so send a new one.';
-    if (/fetch|network/i.test(m)) return 'Couldn’t connect. Check your internet and try again.';
+    if (/fetch|network|load/i.test(m)) return 'Couldn’t connect. Check your internet and try again.';
     return m || 'Something went wrong';
   }
-  function openAcct() { acctErr = ''; acct.classList.add('open'); acct.setAttribute('aria-hidden', 'false'); renderAcct(); }
+  function openAcct() { acctErr = acctHTML = ''; openLayer(acct); renderAcct(); if (sync) sync.warm(); }
   function openWidget(l) { view = 'widget'; widgetList = l; openAcct(); }
   async function widgetScript() {
     const cfg = window.LISTS_CONFIG;
@@ -1019,7 +1257,7 @@
                    __LIST__: widgetList ? widgetList.title : '', __APP_URL__: new URL('./', location.href).href };
     return tpl.replace(/'(__[A-Z_]+__)'/g, (m, k) => k in vals ? JSON.stringify(vals[k]) : m);
   }
-  function closeAcct() { view = null; acct.classList.remove('open'); acct.setAttribute('aria-hidden', 'true'); document.activeElement.blur(); }
+  function closeAcct() { view = null; closeLayer(acct); }
   acctBtn.addEventListener('click', openAcct);
   $('#acct-close').addEventListener('click', closeAcct);
   acct.addEventListener('click', async e => {
@@ -1116,7 +1354,15 @@
   pruneBlank(null);
   if (location.hash === '#add') ghostOf(state.current).focus();
   if (location.hash === '#all') openOverview();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    // The app opens from the saved copy, so it's instant. If a new version arrives before
+    // anyone touches the screen, switch to it; otherwise it's used next time.
+    let touched = /access_token|token_hash/.test(location.href);
+    const had = !!navigator.serviceWorker.controller;
+    for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { touched = true; }, { capture: true, once: true });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !touched) { touched = true; location.reload(); } });
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
 })();
 </script>
 </body>

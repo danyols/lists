@@ -6,6 +6,7 @@
 (function () {
   // Served from this site (not a CDN) so nobody else can change it, and it works offline.
   const LIB = 'vendor/supabase-2.120.1.js';
+  const AUTH = 'lists.auth';      // where Supabase keeps the session in localStorage
   const COLS = 'id,title,items,pos,deleted,updated_at';
 
   // Merge rows from the server into local state. Returns true if anything changed.
@@ -51,18 +52,21 @@
 
   const loadScript = src => new Promise((ok, fail) => {
     const s = document.createElement('script');
-    s.src = src; s.onload = ok; s.onerror = fail;
+    s.src = src; s.onload = ok;
+    s.onerror = () => { s.remove(); fail(new Error('Couldn’t load sign-in')); };
     document.head.appendChild(s);
   });
 
   // app: { getState(), save(), refresh(), onStatus(), signedOut() }
   function createSync(cfg, app) {
+    const configured = !!(cfg && cfg.supabaseUrl && cfg.supabaseAnonKey);
+    let resuming = false;            // signed in last time, still loading: don't flash "Sign in"
     let sb = null, user = null, channel = null;
     let busy = false, again = false, timer = null, first = false;
     let phase = 'idle', lastError = '', lastSync = 0;
 
     const status = () => ({
-      available: !!sb,
+      available: configured && !resuming,
       email: user ? user.email : null,
       phase: !user ? 'signed-out' : !navigator.onLine ? 'offline' : phase,
       error: lastError, lastSync,
@@ -136,11 +140,17 @@
       if (again) { again = false; syncNow(); }
     }
 
-    const ready = (async () => {
-      if (!cfg || !cfg.supabaseUrl || !cfg.supabaseAnonKey) return false;
-      if (!window.supabase) { try { await loadScript(LIB); } catch { return false; } }
+    // The Supabase library is most of the app's download, so it's only loaded for people who
+    // are signed in, are arriving from a sign-in link, or open the sign-in screen.
+    let starting = null;
+    const start = () => starting = starting || (async () => {
+      if (!window.supabase) {
+        await loadScript(LIB);
+        // Keep a copy for opening offline (the service worker serves it from here).
+        if (window.caches) caches.open('lists-lib').then(async c => { if (!await c.match(LIB)) await c.add(LIB); }).catch(() => {});
+      }
       sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
-        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'lists.auth' },
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: AUTH },
       });
       const { data } = await sb.auth.getSession();
       sb.auth.onAuthStateChange((_e, session) => setUser(session && session.user));
@@ -150,12 +160,21 @@
       document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
       report();
       return true;
-    })();
+    })().catch(e => { starting = null; throw e; });     // try again next time
+
+    const needed = () => !!localStorage.getItem(AUTH) || /[#?&](access_token|token_hash|code|error_description)=/.test(location.href);
+    resuming = configured && needed();
+    const ready = resuming
+      ? start().then(() => true, () => false).then(ok => { resuming = false; report(); return ok; })
+      : Promise.resolve(configured);
+    addEventListener('online', () => { if (configured && !sb && needed()) start().catch(() => {}); });
 
     return {
       ready, status, syncNow,
+      warm() { if (configured) start().catch(() => {}); },
       changed() { if (!user) return; clearTimeout(timer); timer = setTimeout(syncNow, 600); },
       async sendCode(email) {
+        await start();
         const { error } = await sb.auth.signInWithOtp({
           email, options: { shouldCreateUser: true, emailRedirectTo: location.href.split('#')[0] },
         });
@@ -164,6 +183,7 @@
       // Accepts the 6-digit code from the email, or the sign-in link from it pasted in
       // (on iPhone, tapping the link would open Safari instead of the home-screen app).
       async verify(email, input) {
+        await start();
         const text = String(input).trim();
         const hash = /[?&]token=([^&#\s]+)/.exec(text);
         const kind = /[?&]type=([^&#\s]+)/.exec(text);
