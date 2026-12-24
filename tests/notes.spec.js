@@ -34,6 +34,48 @@ test('a note left blank removes itself; tapping empty space writes at the end', 
   expect(await text(page, 1)).toBe('One two');
 });
 
+test('the List / Note switch is gone from the first character, and back if it’s erased', async ({ page }) => {
+  await open(page, { Trip: 'Pack' });
+  await goTo(page, 1);
+  const here = page.locator('.page:not([inert])'), kind = here.locator('.kind div');
+  await expect(kind).toBeVisible();
+  await here.locator('.new').tap();
+  await page.keyboard.type('E'); await expect(kind).toBeHidden();
+  await page.keyboard.press('Backspace'); await expect(kind).toBeVisible();
+  await here.locator('.k-note').tap(); await expect(kind).toBeVisible();
+  await page.keyboard.press('Enter'); await expect(kind).toBeHidden();       // a new line counts as writing
+  await page.keyboard.press('Backspace'); await expect(kind).toBeVisible();
+  await page.keyboard.type('A'); await expect(kind).toBeHidden();
+});
+
+// On an iPhone, tapping a button leaves the cursor in the text field; .click() does the same here.
+for (const how of ['tap', 'iphone']) test(`switch back and forth, then type (${how})`, async ({ page }) => {
+  await open(page, { Trip: 'Pack' });
+  await goTo(page, 1);
+  const here = page.locator('.page:not([inert])');
+  const press = sel => how === 'tap' ? here.locator(sel).tap() : here.locator(sel).evaluate(b => b.click());
+  await here.locator('.new').tap();
+  // the keyboard only stays up on a phone if a text field has the cursor the whole time
+  await page.evaluate(() => { window.gaps = 0; document.addEventListener('focusout', e => { if (!e.relatedTarget || !e.relatedTarget.matches('input, textarea, button')) window.gaps++; }); });
+  for (const [sel, field] of [['.k-note', '.note'], ['.k-list', '.new'], ['.k-note', '.note'], ['.k-list', '.new']]) {
+    await press(sel);
+    await expect(here.locator(field)).toBeFocused();
+    await expect(here.locator('.title')).toHaveCount(1);
+  }
+  if (how === 'iphone') expect(await page.evaluate(() => window.gaps)).toBe(0);
+  await page.keyboard.type('Milk'); await page.keyboard.press('Enter'); await page.keyboard.type('Eggs'); await page.keyboard.press('Enter');
+  await expectItems(page, 'Milk Eggs', 1);
+});
+
+test('tapping the page brings the keyboard back after it was put away', async ({ page }) => {
+  await open(page, { Trip: 'Pack' });
+  await page.locator('.new').first().focus();
+  await page.evaluate(() => { window.again = 0; document.addEventListener('focusin', () => window.again++); });
+  await page.locator('.page').first().evaluate(p => p.click());
+  await expect(page.locator('.new').first()).toBeFocused();
+  expect(await page.evaluate(() => window.again)).toBe(1);
+});
+
 test('the box grows with the text', async ({ page }) => {
   await open(page, { Trip: 'Pack' });
   await pick(page, 'Turn into a note');

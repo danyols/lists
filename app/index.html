@@ -493,12 +493,38 @@
   // Swiping past the last list makes a new one, unless the last list is still blank.
   const written = l => l.items.some(i => i.text.trim());
   const blank = l => !l.title.trim() && !written(l) && !l.link && !l.shared;
+  // The List / Note switch goes away at the first character, so it's never in the way of the writing.
+  function showKind(page) {
+    const l = listOf(page), f = page.querySelector('.new, .note');
+    if (l) page.classList.toggle('empty', !written(l) && !(f && f.value));
+  }
+  function setKind(page, l, note) {
+    if (note) l.note = true; else delete l.note;
+    l.items = [];
+    if (l.fresh) save(); else edited(l);
+    // Move the cursor to the new field before removing the old one, or iPhones put the keyboard away.
+    const old = [...page.childNodes], next = document.createElement('template');
+    next.innerHTML = pageInner(l);
+    page.prepend(next.content);
+    page.toggleAttribute('data-note', note);
+    page.querySelector('.new, .note').focus({ preventScroll: true });
+    old.forEach(n => n.remove());
+    page.scrollTop = 0;
+    renderChrome(); syncPhantom();
+  }
+  // Put the cursor in a field. If it's already there but the keyboard was put away, focusing again does
+  // nothing on a phone, so leave the field first.
+  function write(f) {
+    const vv = window.visualViewport;
+    if (f === document.activeElement && vv && innerHeight - vv.height < 100 && matchMedia('(pointer: coarse)').matches) f.blur();
+    f.focus();
+  }
   function syncPhantom() {
     const want = !blank(state.lists[state.lists.length - 1]);
     const has = pager.lastElementChild && pager.lastElementChild.classList.contains('phantom');
     if (want && !has) pager.insertAdjacentHTML('beforeend', PHANTOM);
     if (!want && has) pager.lastElementChild.remove();
-    state.lists.forEach((l, i) => { if (pager.children[i]) pager.children[i].classList.toggle('empty', !written(l)); });
+    pager.querySelectorAll('.page[data-list]').forEach(showKind);
     renderNav();
   }
   const prevBtn = $('.nav.prev'), nextBtn = $('.nav.next');
@@ -661,16 +687,16 @@
     const kind = e.target.closest('.kind button');
     if (kind) {
       const note = kind.classList.contains('k-note');
-      if (note !== !!l.note) { if (note) l.note = true; else delete l.note; l.items = []; if (l.fresh) save(); else edited(l); renderPage(l); renderChrome(); syncPhantom(); }
-      return page.querySelector('.new, .note').focus();
+      if (note !== !!l.note && page.classList.contains('empty')) return setKind(page, l, note);
+      return write(page.querySelector('.new, .note'));
     }
-    if (l.note) { const n = page.querySelector('.note'); n.focus(); return n.setSelectionRange(n.value.length, n.value.length); }
+    if (l.note) { const n = page.querySelector('.note'); write(n); return n.setSelectionRange(n.value.length, n.value.length); }
     const row = e.target.closest('li.inline');
     if (row) { const inp = row.querySelector('input'); if (e.target.closest('.check')) setSub(inp, !isSub(inp)); return inp.focus(); }
     const li = e.target.closest('li[data-item]');
     if (e.target.closest('.mic')) return listen(page.querySelector('.new'));
     if (e.target.closest('.ghost .check')) { const inp = page.querySelector('.new'); setSub(inp, !isSub(inp)); return inp.focus(); }
-    if (!li) return page.querySelector('.new').focus();
+    if (!li) return write(page.querySelector('.new'));
     if (e.target.closest('.opt')) return openItemMenu(l, li.dataset.item);
     const idx = l.items.findIndex(x => x.id === li.dataset.item);
     if (idx < 0) return;                          // someone else just removed it
@@ -935,6 +961,7 @@
 
   pager.addEventListener('input', e => {
     if (e.target.classList.contains('note')) return noteTyped(e.target);
+    if (e.target.classList.contains('new')) showKind(e.target.closest('.page'));
     if (!e.target.classList.contains('title')) return;
     const l = state.lists.find(x => x.id === e.target.closest('.page').dataset.list);
     l.title = e.target.value; edited(l); syncPhantom();
@@ -1008,9 +1035,10 @@
   function listen(inp) {
     const before = inp.placeholder;
     if (!rec) inp.placeholder = 'Listening…';
-    hear(inp.closest('.ghost').querySelector('.mic'), text => { inp.value = text; }, text => {
+    hear(inp.closest('.ghost').querySelector('.mic'), text => { inp.value = text; showKind(inp.closest('.page')); }, text => {
       inp.placeholder = before; inp.value = '';
       const added = addTexts(inp, splitSpoken(text));
+      showKind(inp.closest('.page'));
       if (added.length > 1) {
         const l = listOf(inp);
         undo = () => { l.items = l.items.filter(x => !added.includes(x)); edited(l); renderPage(l); syncPhantom(); };
