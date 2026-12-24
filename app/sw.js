@@ -1,6 +1,6 @@
 // Opens from the saved copy right away, then refreshes that copy in the background for next time.
 // Change the number on every release: it makes phones fetch the new version straight away.
-const CACHE = 'lists-v15';
+const CACHE = 'lists-v16';
 const LIB = 'lists-lib';          // the Supabase library; saved by sync.js the first time it's needed
 const SHELL = ['./', './index.html', './manifest.webmanifest', './config.js', './merge.js', './sync.js', '../icons/icon.svg',
                '../icons/icon-192.png', '../icons/icon-512.png', '../icons/apple-touch-icon.png'];

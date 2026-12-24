@@ -564,8 +564,9 @@
       goTo(state.current, false);
     });
   }
+  const pageOf = l => pager.querySelector(`[data-list="${l.id}"]`);
   function renderPage(l) {
-    const el = pager.querySelector(`[data-list="${l.id}"]`);
+    const el = pageOf(l);
     if (el) keepFocus(() => { el.innerHTML = pageInner(l); el.toggleAttribute('data-note', !!l.note); });
   }
   function renderChrome() {
@@ -576,8 +577,9 @@
     noteMic.hidden = !Voice || !cur().note;
     tabsBtn.setAttribute('aria-label', `${n} list${n === 1 ? '' : 's'}, show all`);
     // Lists that are off screen can't be reached with Tab or a screen reader.
-    [...pager.children].forEach((p, i) => {
-      const off = i !== state.current;
+    const shown = pageOf(cur()) || pager.children[state.current];
+    [...pager.children].forEach(p => {
+      const off = p !== shown;
       if (off && p.contains(document.activeElement)) document.activeElement.blur();
       p.inert = off;
     });
@@ -614,21 +616,34 @@
     save();
   }
   dots.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) goTo(+b.dataset.i); });
-  let settle;
+  let settle, moving = false;
+  const shownPage = () => pager.children[Math.round(pager.scrollLeft / pager.clientWidth)];
+  const shownList = () => { const p = shownPage(); return p ? state.lists.findIndex(l => l.id === p.dataset.list) : -1; };
+  // A safety net: if the page on screen ever stops matching the open list, a touch puts it right.
+  document.addEventListener('pointerdown', () => {
+    if (layers.length || lift || moving) return;
+    const p = shownPage(), i = shownList();
+    if (!p || p.classList.contains('phantom')) return;
+    pager.inert = false;
+    if (i < 0) { composing = false; if (isField(document.activeElement)) document.activeElement.blur(); state.current = Math.min(state.current, state.lists.length - 1); return renderAll(); }
+    if (i !== state.current || p.inert) { state.current = i; renderChrome(); save(); }
+  }, true);
   pager.addEventListener('scroll', () => {
-    const i = Math.round(pager.scrollLeft / pager.clientWidth);
-    if (i !== state.current && i >= 0 && i < state.lists.length) {
-      state.current = i; renderChrome(); save();
-    }
+    // Go by which list the page on screen shows, not by its number: a sync may have just added or removed one.
+    const i = shownList();
+    if (i !== state.current && i >= 0) { state.current = i; renderChrome(); save(); }
+    moving = true;
     clearTimeout(settle);
     settle = setTimeout(() => {
+      moving = false;
+      if (pendingRefresh) refresh();
       const at = pager.scrollLeft / pager.clientWidth;
-      if (Math.abs(at - state.lists.length) < 0.02 && pager.lastElementChild.classList.contains('phantom')) {
+      if (hasPhantom() && Math.abs(at - (pager.children.length - 1)) < 0.02) {
         const l = newList(nextPos());
         state.lists.push(l);
         state.current = state.lists.length - 1;
         save(); renderAll();
-      } else if (Math.abs(at - state.current) < 0.02) pruneBlank(cur().id);
+      } else if (Math.abs(at - Math.round(at)) < 0.02 && shownList() === state.current) pruneBlank(cur().id);
     }, 140);
   }, { passive: true });
   addEventListener('resize', () => goTo(state.current, false));
@@ -939,6 +954,8 @@
   }
   let composing = false;               // mid-word on some keyboards: changing the text now would garble it
   pager.addEventListener('compositionstart', () => { composing = true; });
+  // Phones don't always say that a word is finished, but leaving the field always finishes it.
+  pager.addEventListener('focusout', () => { composing = false; });
   pager.addEventListener('compositionend', () => { composing = false; setTimeout(() => { if (pendingRefresh) refresh(); }, 0); });
   pager.addEventListener('focusin', e => { if (e.target.classList.contains('note')) lineIds.set(e.target, listOf(e.target).items.map(i => i.id)); });
 
@@ -1329,7 +1346,7 @@
   // Don't redraw under someone's fingers: if they're typing, wait until they stop.
   let pendingRefresh = false;
   function refresh() {
-    if (lift || composing || pager.querySelector('li.inline')) { pendingRefresh = true; return; }
+    if (lift || moving || composing || pager.querySelector('li.inline')) { pendingRefresh = true; return; }
     pendingRefresh = false;
     if (!state.lists.length) state.lists.push(newList(0));
     // Usually only items changed. Then leave the text fields and scrolling alone, so other people's

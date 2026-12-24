@@ -139,3 +139,32 @@ test('the sync library loads only when it’s needed', async ({ browser }) => {
   expect(page.libLoads).toBe(2);                                // signed in last time
   expect(show((await saved(page)).lists[0].items)).toBe('Eggs');
 });
+
+// Phones can start a word (predictive text) and never say it ended. That used to stop the screen from
+// updating, so pages and lists drifted apart and taps did nothing.
+for (const what of ['deletes', 'adds']) test(`a note still works after the other device ${what} a list`, async ({ browser }) => {
+  const c = cloud(browser), phone = await c.device({ Trip: 'Pack', Food: 'Eggs' });
+  await signIn(phone); await phone.getByRole('button', { name: 'Add to my account' }).tap();
+  await expect.poll(c.rows).toEqual(['Food', 'Trip']);
+  const laptop = await c.device(); await signIn(laptop);
+  await expect.poll(() => titles(laptop)).toEqual(['Trip', 'Food']);
+  const here = phone.locator('.page:not([inert])');
+  await goTo(phone, 2);
+  await here.locator('.k-note').tap(); await phone.keyboard.type('Thoughts');
+  await phone.evaluate(() => document.activeElement.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })));
+  await expect.poll(async () => (await saved(phone)).dirty).toEqual({});
+  await phone.locator('#dots button').nth(1).tap();
+  await expect(here.locator('.title')).toHaveValue('Food');
+
+  if (what === 'deletes') { await laptop.locator('#tabs-btn').tap(); await laptop.getByRole('button', { name: 'Delete Trip' }).tap(); }
+  else { await laptop.evaluate(() => pager.scrollTo({ left: 1e6, behavior: 'instant' })); await expect(laptop.locator('.page:not([inert]) .k-list')).toBeInViewport(); await laptop.locator('.page:not([inert]) .new').fill('Hi'); await laptop.keyboard.press('Enter'); }
+  await expect.poll(async () => (await saved(laptop)).dirty).toEqual({});
+  await resync(phone);
+  const n = what === 'deletes' ? 2 : 4;
+  await expect(phone.locator('.page[data-list]')).toHaveCount(n);
+  await expect(here.locator('.title')).toHaveValue('Food');            // still on the same list
+  await phone.locator('#dots button').nth(what === 'deletes' ? 1 : 2).tap();
+  await here.locator('.note').tap(); await phone.keyboard.type('!');
+  await expect(here.locator('.note')).toHaveValue('Thoughts!');
+  await here.locator('.more').tap(); await expect(phone.locator('#sheet')).toHaveClass(/open/);
+});

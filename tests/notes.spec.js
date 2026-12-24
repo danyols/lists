@@ -142,3 +142,25 @@ test('two people write in the same note at once', async ({ browser }) => {
   await resync(laptop);
   await expect(note(laptop)).toHaveValue('Zero\nOne!\nTwXXo\nThree');
 });
+
+test('write a note, go to a list and back, and everything still responds', async ({ page }) => {
+  await open(page, { Trip: 'Pack', Food: 'Eggs' });
+  await goTo(page, 2);
+  const here = page.locator('.page:not([inert])'), dots = page.locator('#dots button');
+  await here.locator('.k-note').tap(); await page.keyboard.type('One');
+  for (let i = 0; i < 3; i++) {
+    await dots.nth(0).tap(); await expect(here.locator('.title')).toHaveValue('Trip');
+    await here.locator('li .check').first().tap();
+    await dots.nth(2).tap(); await expect(note(page)).toBeInViewport({ ratio: .9 });
+    await note(page).tap(); await page.keyboard.type('!');
+  }
+  await expect(note(page)).toHaveValue('One!!!');
+  await here.locator('.more').tap(); await expect(page.locator('#sheet')).toHaveClass(/open/);
+});
+
+test('a page that stopped responding is fixed by touching it', async ({ page }) => {
+  await open(page, { Trip: 'Pack' });
+  await page.evaluate(() => { pager.inert = true; pager.children[0].inert = true; });
+  await page.touchscreen.tap(200, 500); await page.touchscreen.tap(200, 500);
+  await expect(page.locator('.new').first()).toBeFocused();
+});
