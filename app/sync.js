@@ -40,7 +40,7 @@
         delete state.tombs[r.id]; delete state.dirty[r.id];
         state.lists.push(Object.assign(M.fromRow(r), { pos: r.pos, updatedAt: r.updated_at, rev: r.updated_at })); changed = true;
       } else if (local.rev !== r.updated_at) {
-        if (r.updated_at > (local.updatedAt || 0)) local.pos = r.pos;
+        if (r.updated_at > (local.updatedAt || 0) && local.pos !== r.pos) { local.pos = r.pos; changed = true; }
         if (take(state, local, r)) changed = true;
       }
     }
@@ -52,7 +52,8 @@
       }
     }
     if (changed) {
-      state.lists.sort((a, b) => (a.pos || 0) - (b.pos || 0));
+      // (two devices can each make a "4th" list; the id settles it the same way on both)
+      state.lists.sort((a, b) => (a.pos || 0) - (b.pos || 0) || (a.id < b.id ? -1 : 1));
       const j = state.lists.findIndex(l => l.id === curId);
       state.current = j >= 0 ? j : Math.min(state.current, state.lists.length - 1);
     }

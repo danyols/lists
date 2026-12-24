@@ -481,7 +481,7 @@
     `<div class="kind"><div role="group" aria-label="Kind of page"><button class="k-list" aria-pressed="${!l.note}">List</button><button class="k-note" aria-pressed="${!!l.note}">Note</button></div></div>`;
   // (a line break right after <textarea> is ignored by browsers, so add one that can be)
   const noteText = l => l.items.map(i => i.text).join('\n');
-  const noteHTML = l => `<div class="write" data-text="${esc(noteText(l))}"><textarea class="note" aria-label="Note" placeholder="Start writing" autocapitalize="sentences">\n${esc(noteText(l))}</textarea></div>`;
+  const noteHTML = l => `<div class="write" data-text="${esc(noteText(l))}"><textarea class="note" data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false" aria-label="Note" placeholder="Start writing" autocapitalize="sentences">\n${esc(noteText(l))}</textarea></div>`;
 
   function acctTop() {
     const st = sync ? sync.status() : { available: false };
@@ -540,7 +540,7 @@
     const i = state.current + d;
     if (i < 0) return;
     if (i < state.lists.length) return goTo(i);
-    if (hasPhantom()) pager.scrollTo({ left: state.lists.length * pager.clientWidth, behavior: calm.matches ? 'instant' : 'smooth' });
+    if (hasPhantom()) { goingTo = 'new'; waitSettle(); pager.scrollTo({ left: state.lists.length * pager.clientWidth, behavior: calm.matches ? 'instant' : 'smooth' }); }
   };
   prevBtn.addEventListener('click', () => move(-1));
   nextBtn.addEventListener('click', () => move(1));
@@ -556,10 +556,21 @@
     if (e.key === 'ArrowLeft') { e.preventDefault(); move(-1); }
     if (e.key === 'ArrowRight') { e.preventDefault(); move(1); }
   });
+  const pageHTML = l => `<section class="page" data-list="${l.id}"${l.link || l.shared ? ' data-shared' : ''}${l.note ? ' data-note' : ''} aria-label="${esc(l.title || 'Untitled')}">${pageInner(l)}</section>`;
   function renderAll() {
+    const a = document.activeElement, open = isField(a) && a.closest('#pager .page'), at = open ? state.lists.findIndex(l => l.id === open.dataset.list) : -1;
+    const l = state.lists[at];
+    if (l && open.hasAttribute('data-note') === !!l.note) {
+      // Someone is typing: leave their page alone and put the others around it.
+      [...pager.children].forEach(p => { if (p !== open) p.remove(); });
+      open.insertAdjacentHTML('beforebegin', state.lists.slice(0, at).map(pageHTML).join(''));
+      open.insertAdjacentHTML('afterend', state.lists.slice(at + 1).map(pageHTML).join(''));
+      open.toggleAttribute('data-shared', !!(l.link || l.shared));
+      syncPhantom();
+      return goTo(state.current, false);
+    }
     keepFocus(() => {
-      pager.innerHTML = state.lists.map(l =>
-        `<section class="page" data-list="${l.id}"${l.link || l.shared ? ' data-shared' : ''}${l.note ? ' data-note' : ''} aria-label="${esc(l.title || 'Untitled')}">${pageInner(l)}</section>`).join('');
+      pager.innerHTML = state.lists.map(pageHTML).join('');
       syncPhantom();
       goTo(state.current, false);
     });
@@ -609,43 +620,73 @@
 
   /* ---------- paging ---------- */
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  function goTo(i, smooth = true) {
-    state.current = i;
-    pager.scrollTo({ left: i * pager.clientWidth, behavior: smooth && !calm.matches ? 'smooth' : 'instant' });
-    renderChrome();
-    save();
-  }
-  dots.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) goTo(+b.dataset.i); });
-  let settle, moving = false;
+  // state.current is the list that's open. While the app is scrolling somewhere (goingTo), that decides it and
+  // the animation has no say ('new' = the New list page); when a person scrolls or swipes, it's whichever page they're on.
+  let settle, moving = false, goingTo = null;
   const shownPage = () => pager.children[Math.round(pager.scrollLeft / pager.clientWidth)];
   const shownList = () => { const p = shownPage(); return p ? state.lists.findIndex(l => l.id === p.dataset.list) : -1; };
-  // A safety net: if the page on screen ever stops matching the open list, a touch puts it right.
-  document.addEventListener('pointerdown', () => {
-    if (layers.length || lift || moving) return;
+  function goTo(i, smooth = true) {
+    const l = state.lists[i]; if (!l) return;
+    state.current = i;
+    goingTo = smooth && !calm.matches ? l.id : null;
+    const page = pageOf(l), n = page ? [...pager.children].indexOf(page) : i;
+    pager.scrollTo({ left: n * pager.clientWidth, behavior: goingTo ? 'smooth' : 'instant' });
+    renderChrome();
+    save();
+    waitSettle();                        // even if nothing scrolls, check that we got there
+  }
+  dots.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) goTo(+b.dataset.i); });
+  function follow() {                    // open the page on screen
+    const i = shownList();
+    if (i >= 0 && i !== state.current) { state.current = i; renderChrome(); save(); }
+  }
+  function waitSettle() {
+    moving = true;
+    clearTimeout(settle);
+    settle = setTimeout(settled, 140);
+  }
+  function settled() {
+    moving = false;
+    const at = pager.scrollLeft / pager.clientWidth;
+    if (!goingTo && !fingers && Math.abs(at - Math.round(at)) > 0.002) {      // stopped between two pages: line it up
+      pager.scrollTo({ left: Math.round(at) * pager.clientWidth, behavior: 'instant' });
+      return waitSettle();
+    }
+    if (goingTo) {
+      const page = pager.querySelector(goingTo === 'new' ? '.phantom' : `[data-list="${goingTo}"]`), n = [...pager.children].indexOf(page);
+      if (n >= 0 && Math.abs(at - n) > 0.002) {       // cut short, or the computer is busy: go straight there, and check again
+        pager.scrollTo({ left: n * pager.clientWidth, behavior: 'instant' });
+        return waitSettle();
+      }
+      goingTo = null;
+    }
+    follow();
+    if (pendingRefresh) refresh();
+    if (hasPhantom() && Math.abs(pager.scrollLeft / pager.clientWidth - (pager.children.length - 1)) < 0.02) {
+      const l = newList(nextPos());
+      state.lists.push(l);
+      state.current = state.lists.length - 1;
+      save(); renderAll();
+    } else if (shownList() === state.current && Math.abs(at - Math.round(at)) < 0.02) pruneBlank(cur().id);
+  }
+  pager.addEventListener('scroll', () => { if (!goingTo) follow(); waitSettle(); }, { passive: true });
+  let fingers = 0;                       // holding a page halfway is fine while touching it
+  for (const t of ['touchstart', 'touchend', 'touchcancel']) document.addEventListener(t, e => {
+    const had = fingers; fingers = e.touches.length;
+    if (had && !fingers) waitSettle();
+  }, { passive: true });
+  // The person takes over from an animation.
+  for (const t of ['wheel', 'touchmove']) pager.addEventListener(t, () => { goingTo = null; }, { passive: true });
+  // A safety net: if the page on screen ever stops matching the open list, a click, touch or key puts it right.
+  function heal() {
+    if (layers.length || lift || goingTo) return;
     const p = shownPage(), i = shownList();
     if (!p || p.classList.contains('phantom')) return;
     pager.inert = false;
-    if (i < 0) { composing = false; if (isField(document.activeElement)) document.activeElement.blur(); state.current = Math.min(state.current, state.lists.length - 1); return renderAll(); }
+    if (i < 0) { composing = false; state.current = Math.min(state.current, state.lists.length - 1); return renderAll(); }
     if (i !== state.current || p.inert) { state.current = i; renderChrome(); save(); }
-  }, true);
-  pager.addEventListener('scroll', () => {
-    // Go by which list the page on screen shows, not by its number: a sync may have just added or removed one.
-    const i = shownList();
-    if (i !== state.current && i >= 0) { state.current = i; renderChrome(); save(); }
-    moving = true;
-    clearTimeout(settle);
-    settle = setTimeout(() => {
-      moving = false;
-      if (pendingRefresh) refresh();
-      const at = pager.scrollLeft / pager.clientWidth;
-      if (hasPhantom() && Math.abs(at - (pager.children.length - 1)) < 0.02) {
-        const l = newList(nextPos());
-        state.lists.push(l);
-        state.current = state.lists.length - 1;
-        save(); renderAll();
-      } else if (Math.abs(at - Math.round(at)) < 0.02 && shownList() === state.current) pruneBlank(cur().id);
-    }, 140);
-  }, { passive: true });
+  }
+  for (const t of ['pointerdown', 'keydown']) document.addEventListener(t, heal, true);
   addEventListener('resize', () => goTo(state.current, false));
 
   /* ---------- items ---------- */
@@ -1355,22 +1396,18 @@
     const same = pages.length === state.lists.length && state.lists.every((l, i) =>
       pages[i].dataset.list === l.id && pages[i].hasAttribute('data-shared') === !!(l.link || l.shared) &&
       pages[i].hasAttribute('data-note') === !!l.note);
-    if (same) keepFocus(() => {
-      state.lists.forEach((l, i) => {
-        const title = pages[i].querySelector('.title');
-        if (title !== document.activeElement && title.value !== l.title) { title.value = l.title; pages[i].setAttribute('aria-label', l.title || 'Untitled'); }
-        if (l.note) return showNote(pages[i].querySelector('.note'), l);
-        const ul = pages[i].querySelector('.items'), html = l.items.map(itemHTML).join('');
+    if (!same) renderAll();
+    keepFocus(() => {
+      state.lists.forEach(l => {
+        const page = pageOf(l), title = page.querySelector('.title');
+        if (title !== document.activeElement && title.value !== l.title) { title.value = l.title; page.setAttribute('aria-label', l.title || 'Untitled'); }
+        if (l.note) return showNote(page.querySelector('.note'), l);
+        const ul = page.querySelector('.items'), html = l.items.map(itemHTML).join('');
         if (ul.innerHTML !== html) ul.innerHTML = html;
-        pages[i].querySelector('.new').placeholder = l.items.length || rec ? '' : 'Tap anywhere to add';
+        page.querySelector('.new').placeholder = l.items.length || rec ? '' : 'Tap anywhere to add';
       });
       syncPhantom(); renderChrome();
     });
-    else {
-      const a = document.activeElement;
-      if (isField(a) && pager.contains(a)) { pendingRefresh = true; return; }
-      renderAll();
-    }
     if (overview.classList.contains('open')) renderOverview();
   }
   pager.addEventListener('focusout', () => setTimeout(() => { if (pendingRefresh) refresh(); }, 0));

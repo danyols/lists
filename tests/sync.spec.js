@@ -163,7 +163,7 @@ for (const what of ['deletes', 'adds']) test(`a note still works after the other
   const n = what === 'deletes' ? 2 : 4;
   await expect(phone.locator('.page[data-list]')).toHaveCount(n);
   await expect(here.locator('.title')).toHaveValue('Food');            // still on the same list
-  await phone.locator('#dots button').nth(what === 'deletes' ? 1 : 2).tap();
+  await phone.locator('#dots button').nth((await saved(phone)).lists.findIndex(l => l.note)).tap();
   await here.locator('.note').tap(); await phone.keyboard.type('!');
   await expect(here.locator('.note')).toHaveValue('Thoughts!');
   await here.locator('.more').tap(); await expect(phone.locator('#sheet')).toHaveClass(/open/);

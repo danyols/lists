@@ -51,7 +51,7 @@ It shows the items you haven't checked off. To show a different list, type its n
 The script holds a long random secret that can only *read* your lists (`widget_tokens` table and `widget_lists` function in `supabase/schema.sql`). **Turn off lock screen widgets** in the cloud menu deletes every secret, which stops all of them.
 
 ## Speed
-- About 37 KB to open (compressed). The sync library (57 KB more) loads only for people who are signed in or open the sign-in screen.
+- About 38 KB to open (compressed). The sync library (57 KB more) loads only for people who are signed in or open the sign-in screen.
 - After the first visit the app opens from a copy saved on the device, then checks for a newer version in the background.
 
 When releasing a change to anything in `app/`, raise the number in `app/sw.js`.
