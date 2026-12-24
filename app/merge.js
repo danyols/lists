@@ -7,6 +7,8 @@
 // Deleted items leave a marker in list.meta.gone, so an old copy can't bring them back.
 // Merging gives the same answer in any order, any number of times.
 //
+// A note is a list whose items are its lines of text (list.note, kept in meta.kind as [time, is a note]).
+//
 // The app doesn't have to know any of this: it changes title, items, text, done and sub as it
 // likes, then calls stamp(list), which compares with the last known copy and records what changed.
 (function (root) {
@@ -71,7 +73,7 @@
   /* ---- recording changes ---- */
   function remember(l) {
     const { where } = layout(l.items.slice(), l.meta.gone);
-    last.set(l, { title: l.title, items: new Map(l.items.map(i => [i.id, { text: i.text, done: !!i.done, c: i.c, o: i.o, p: i.p, ...where.get(i.id) }])) });
+    last.set(l, { title: l.title, note: !!l.note, items: new Map(l.items.map(i => [i.id, { text: i.text, done: !!i.done, c: i.c, o: i.o, p: i.p, ...where.get(i.id) }])) });
     return l;
   }
   // Lists from before merging existed: number the items. Every device gets the same numbers.
@@ -88,14 +90,16 @@
     }
     return remember(l);
   }
+  const kind = meta => meta.kind || [0, false];
   const newest = l => l.items.reduce((m, i) => i.c ? Math.max(m, ...i.c) : m,
-    Object.values(l.meta.gone).reduce((m, g) => Math.max(m, g[0]), l.meta.title));
+    Object.values(l.meta.gone).reduce((m, g) => Math.max(m, g[0]), Math.max(l.meta.title, kind(l.meta)[0])));
 
   function stamp(l) {
-    const old = last.get(l) || { title: null, items: new Map() };
+    const old = last.get(l) || { title: null, note: false, items: new Map() };
     if (!l.meta || !l.meta.gone) l.meta = { v: 1, title: 0, gone: {} };
     const t = Math.max(Date.now(), newest(l) + 1);     // always later than anything seen, even if a clock is off
     if (l.title !== old.title) l.meta.title = t;
+    if (!!l.note !== old.note) l.meta.kind = [t, !!l.note];
     let up = null;
     const groups = new Map(), here = new Set();
     for (const i of l.items) {
@@ -152,7 +156,7 @@
     for (const i of Array.isArray(row.items) ? row.items : []) {
       if (!i || typeof i !== 'object' || !okId(i.id) || seen.has(i.id) || typeof i.text !== 'string') continue;
       seen.add(i.id);
-      const it = { id: i.id, text: i.text.slice(0, 5000), done: i.done === true };
+      const it = { id: i.id, text: i.text.slice(0, 200000), done: i.done === true };
       const p = Array.isArray(i.c) ? i.p : i.sub ? up : null;
       if (okId(p) && p !== i.id) it.p = p;
       const k = it.p || '';
@@ -161,7 +165,8 @@
       if (!i.sub) up = i.id;
       items.push(it);
     }
-    return { id: row.id, title: typeof row.title === 'string' ? row.title.slice(0, 1000) : '', items, meta: { v: 1, title: time(meta.title), gone } };
+    return { id: row.id, title: typeof row.title === 'string' ? row.title.slice(0, 1000) : '', items,
+      meta: { v: 1, title: time(meta.title), gone, ...(Array.isArray(meta.kind) ? { kind: [time(meta.kind[0]), meta.kind[1] === true] } : {}) } };
   }
   function combine(a, b) {
     // If both changed the same thing in the same millisecond, the larger value wins. It doesn't matter
@@ -181,12 +186,15 @@
       if (own(gone, id)) { if (i.c[0] > gone[id][0]) delete gone[id]; else continue; }
       items.push(i);
     }
+    const ka = kind(a.meta), kb = kind(b.meta), k = pick(ka, kb, ka[0], kb[0], v => v[1]);
     return { title: pick(a.title, b.title, a.meta.title, b.meta.title), items: layout(items, gone).items,
-             meta: { v: 1, title: Math.max(a.meta.title, b.meta.title), gone } };
+             meta: { v: 1, title: Math.max(a.meta.title, b.meta.title), gone, ...(k[0] ? { kind: k } : {}) } };
   }
   const by0 = (a, b) => a[0] < b[0] ? -1 : 1;
-  const whole = d => JSON.stringify([d.title, d.meta.title, Object.entries(d.meta.gone).sort(by0), d.items.map(i => [i.id, i.text, !!i.done, i.o, i.p || null, i.c]).sort(by0)]);
-  const seen = d => JSON.stringify([d.title, d.items.map(i => [i.id, i.text, !!i.done, !!i.sub])]);
+  const whole = d => JSON.stringify([d.title, d.meta.title, kind(d.meta), Object.entries(d.meta.gone).sort(by0), d.items.map(i => [i.id, i.text, !!i.done, i.o, i.p || null, i.c]).sort(by0)]);
+  const seen = d => JSON.stringify([d.title, !!d.note, d.items.map(i => [i.id, i.text, !!i.done, !!i.sub])]);
+
+  const setKind = l => { if (kind(l.meta)[1]) l.note = true; else delete l.note; return l; };
 
   // Merge a row from the server into a list on this device. Keeps the same item objects where it can.
   // Returns { changed: the screen needs redrawing, push: the server is missing something we have }.
@@ -195,12 +203,13 @@
     if (!row.meta || row.meta.v !== 1) {               // written before merging existed: the newer list wins whole
       if (row.updated_at <= (l.updatedAt || 0)) return { changed: false, push: false };
       l.title = theirs.title; l.items = layout(theirs.items, {}).items; l.meta = theirs.meta;
+      if (row.meta) setKind(l); else if (l.note) l.meta.kind = [1, true];
       remember(l);
       return { changed: seen(l) !== before, push: false };
     }
     const got = combine(l, theirs);
     const mine = new Map(l.items.map(i => [i.id, i]));
-    l.title = got.title; l.meta = got.meta;
+    l.title = got.title; l.meta = got.meta; setKind(l);
     l.items = got.items.map(i => {
       const m = mine.get(i.id); if (!m) return i;
       delete m.sub; delete m.p;
@@ -212,7 +221,7 @@
   // A list that's new to this device.
   function fromRow(row) {
     const c = clean(row);
-    return remember({ id: c.id, title: c.title, items: layout(c.items, c.meta.gone).items, meta: c.meta });
+    return remember(setKind({ id: c.id, title: c.title, items: layout(c.items, c.meta.gone).items, meta: c.meta }));
   }
 
   root.ListsMerge = { track, stamp, absorb, fromRow, okId };

@@ -34,7 +34,7 @@
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   :focus-visible { outline: 2px solid var(--fg); outline-offset: 3px; border-radius: 6px; }
   /* no ring after a tap or click, and none around things focused only so screen readers start there */
-  .pointer :focus-visible, [tabindex="-1"]:focus, #pager input:focus { outline: none; }
+  .pointer :focus-visible, [tabindex="-1"]:focus, #pager input:focus, #pager textarea:focus { outline: none; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
   [hidden] { display: none !important; }
@@ -44,7 +44,7 @@
     overscroll-behavior: none; -webkit-user-select: none; user-select: none;
   }
   button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
-  input { font: inherit; color: inherit; -webkit-user-select: text; user-select: text; }
+  input, textarea { font: inherit; color: inherit; -webkit-user-select: text; user-select: text; }
 
   /* ---- pages (one per list), swipe left/right ---- */
   #pager {
@@ -123,6 +123,21 @@
   .ghost input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 0; }
   .ghost input::placeholder { color: var(--muted); }
 
+  /* ---- notes: just writing ---- */
+  /* the hidden copy of the text (::after) makes the box grow as you type */
+  .write { display: grid; min-height: 50vh; line-height: 1.55; }
+  .write::after { content: attr(data-text) ' '; visibility: hidden; }
+  .write::after, .note { grid-area: 1 / 1; min-width: 0; margin: 0; padding: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .note { display: block; width: 100%; height: 100%; border: 0; border-radius: 0; outline: 0; resize: none; overflow: hidden; background: transparent; line-height: inherit; }
+  .note::placeholder { color: var(--muted); }
+  /* List / Note switch, only on an empty page. It takes no space, so nothing jumps when it goes. */
+  .kind { height: 0; }
+  .page:not(.empty) .kind { display: none; }
+  .kind div { display: inline-flex; margin-top: 14px; padding: 3px; border-radius: 18px; background: var(--card); }
+  .page[data-note] .kind { position: relative; top: calc(48px - 50vh); }
+  .kind button { min-width: 64px; height: 30px; padding: 0 14px; border-radius: 15px; font-size: 14px; font-weight: 600; color: var(--muted); }
+  .kind [aria-pressed="true"] { background: var(--bg); color: var(--fg); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+
   /* ---- bottom bar ---- */
   #bar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; pointer-events: none;
@@ -149,6 +164,7 @@
     .nav[hidden] { display: none; }
   }
   #tabs-btn { position: absolute; right: 16px; top: 0; }
+  #note-mic { position: absolute; left: 16px; top: 0; margin: 0; }
   .sq {
     flex: 0 0 auto; width: 46px; height: 46px; border-radius: 23px; background: var(--card);
     display: grid; place-items: center;
@@ -194,6 +210,7 @@
   .card li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .card li.done { color: var(--muted); text-decoration: line-through; }
   .card li.sub { padding-left: 12px; }
+  .card-note { margin-top: 8px; font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
   .card .n { font-size: 12px; color: var(--muted); margin-top: 2px; }
   .card .x {
     position: absolute; top: 9px; right: 9px; width: 26px; height: 26px; border-radius: 50%;
@@ -278,6 +295,7 @@
 <button class="nav next" aria-label="Next list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
 
 <div id="bar">
+  <button type="button" id="note-mic" class="mic sq" aria-label="Add by voice" hidden></button>
   <div id="dots"></div>
   <button type="button" id="tabs-btn" class="sq" aria-label="Show all lists"><span>1</span></button>
 </div>
@@ -297,6 +315,7 @@
     <div class="group">
       <button data-act="share">Share list</button>
       <button data-act="widget">Show on lock screen</button>
+      <button data-act="convert">Turn into a note</button>
       <button data-act="clear">Clear completed</button>
       <button data-act="delete" class="danger">Delete list</button>
     </div>
@@ -383,7 +402,8 @@
 
   const pager = $('#pager'), dots = $('#dots'), tabsBtn = $('#tabs-btn');
   const overview = $('#overview'), grid = $('#grid'), sheet = $('#sheet'), toast = $('#toast');
-  const imenu = $('#imenu'), acct = $('#acct');
+  const imenu = $('#imenu'), acct = $('#acct'), noteMic = $('#note-mic');
+  noteMic.innerHTML = MIC;
 
   /* ---------- keyboard and screen readers ---------- */
   document.addEventListener('pointerdown', () => document.documentElement.classList.add('pointer'), true);
@@ -453,10 +473,15 @@
     (l.link || l.shared ? `<button class="people" aria-label="Shared list">${PEOPLE}</button>` : '') +
     acctTop() + `<button class="theme" aria-label="Appearance: ${theme}">${themeIcon()}</button>` +
     `<button class="more" aria-label="List options">•••</button></div>` +
+    (l.note ? noteHTML(l) :
     `<ul class="items" role="list">${l.items.map(itemHTML).join('')}</ul>` +
     `<div class="ghost">${subCheck(false)}<input class="new" enterkeyhint="next" autocomplete="off" ` +
     `aria-label="New item" placeholder="${l.items.length ? '' : 'Tap anywhere to add'}">` +
-    (Voice ? `<button class="mic" aria-label="Add by voice">${MIC}</button>` : '') + `</div>`;
+    (Voice ? `<button class="mic" aria-label="Add by voice">${MIC}</button>` : '') + `</div>`) +
+    `<div class="kind"><div role="group" aria-label="Kind of page"><button class="k-list" aria-pressed="${!l.note}">List</button><button class="k-note" aria-pressed="${!!l.note}">Note</button></div></div>`;
+  // (a line break right after <textarea> is ignored by browsers, so add one that can be)
+  const noteText = l => l.items.map(i => i.text).join('\n');
+  const noteHTML = l => `<div class="write" data-text="${esc(noteText(l))}"><textarea class="note" aria-label="Note" placeholder="Start writing" autocapitalize="sentences">\n${esc(noteText(l))}</textarea></div>`;
 
   function acctTop() {
     const st = sync ? sync.status() : { available: false };
@@ -464,14 +489,16 @@
       : `<button class="acct-top out"${st.available ? '' : ' hidden'}>Sign in</button>`;
   }
 
-  const PHANTOM = `<section class="page phantom" aria-hidden="true"><div class="head"><div class="title">New list</div></div></section>`;
+  const PHANTOM = `<section class="page phantom" aria-hidden="true" inert><div class="head"><div class="title">New list</div></div></section>`;
   // Swiping past the last list makes a new one, unless the last list is still blank.
-  const blank = l => !l.title.trim() && !l.items.length && !l.link && !l.shared;
+  const written = l => l.items.some(i => i.text.trim());
+  const blank = l => !l.title.trim() && !written(l) && !l.link && !l.shared;
   function syncPhantom() {
     const want = !blank(state.lists[state.lists.length - 1]);
     const has = pager.lastElementChild && pager.lastElementChild.classList.contains('phantom');
     if (want && !has) pager.insertAdjacentHTML('beforeend', PHANTOM);
     if (!want && has) pager.lastElementChild.remove();
+    state.lists.forEach((l, i) => { if (pager.children[i]) pager.children[i].classList.toggle('empty', !written(l)); });
     renderNav();
   }
   const prevBtn = $('.nav.prev'), nextBtn = $('.nav.next');
@@ -506,20 +533,21 @@
   function renderAll() {
     keepFocus(() => {
       pager.innerHTML = state.lists.map(l =>
-        `<section class="page" data-list="${l.id}"${l.link || l.shared ? ' data-shared' : ''} aria-label="${esc(l.title || 'Untitled')}">${pageInner(l)}</section>`).join('');
+        `<section class="page" data-list="${l.id}"${l.link || l.shared ? ' data-shared' : ''}${l.note ? ' data-note' : ''} aria-label="${esc(l.title || 'Untitled')}">${pageInner(l)}</section>`).join('');
       syncPhantom();
       goTo(state.current, false);
     });
   }
   function renderPage(l) {
     const el = pager.querySelector(`[data-list="${l.id}"]`);
-    if (el) keepFocus(() => { el.innerHTML = pageInner(l); });
+    if (el) keepFocus(() => { el.innerHTML = pageInner(l); el.toggleAttribute('data-note', !!l.note); });
   }
   function renderChrome() {
     const n = state.lists.length;
     dots.innerHTML = n > 1 ? state.lists.map((l, i) =>
       `<button class="${i === state.current ? 'on' : ''}" data-i="${i}"${i === state.current ? ' aria-current="true"' : ''} aria-label="${esc(l.title || 'Untitled')}"><i></i></button>`).join('') : '';
     tabsBtn.firstElementChild.textContent = n;
+    noteMic.hidden = !Voice || !cur().note;
     tabsBtn.setAttribute('aria-label', `${n} list${n === 1 ? '' : 's'}, show all`);
     // Lists that are off screen can't be reached with Tab or a screen reader.
     [...pager.children].forEach((p, i) => {
@@ -536,7 +564,7 @@
     const isGone = l => blank(l) && l.id !== keepId;
     if (!state.lists.some(isGone)) return;
     const a = document.activeElement;
-    if (a && a.tagName === 'INPUT' && pager.contains(a)) {
+    if (isField(a) && pager.contains(a)) {
       if (!isGone(listOf(a))) return;      // typing in another list: try again later
       a.blur();                            // keeps anything half-typed, so the list may no longer be blank
     }
@@ -581,7 +609,7 @@
 
   /* ---------- items ---------- */
   const listOf = el => state.lists.find(x => x.id === el.closest('.page').dataset.list);
-  const ghostOf = i => pager.children[i] && pager.children[i].querySelector('.new');
+  const ghostOf = i => pager.children[i] && pager.children[i].querySelector('.new, .note');
   // The new-item row can be indented (a sub-item): tap its circle, press Tab, or start with "- ".
   const isSub = inp => inp.closest('.ghost, .inline').classList.contains('sub');
   const setSub = (inp, on) => {
@@ -629,7 +657,14 @@
     if (e.target.closest('.people')) return openShare(l);
     if (e.target.closest('.theme')) return cycleTheme();
     if (e.target.closest('.more')) return openSheet();
-    if (e.target.closest('input')) return;
+    if (e.target.closest('input, textarea')) return;
+    const kind = e.target.closest('.kind button');
+    if (kind) {
+      const note = kind.classList.contains('k-note');
+      if (note !== !!l.note) { if (note) l.note = true; else delete l.note; l.items = []; if (l.fresh) save(); else edited(l); renderPage(l); renderChrome(); syncPhantom(); }
+      return page.querySelector('.new, .note').focus();
+    }
+    if (l.note) { const n = page.querySelector('.note'); n.focus(); return n.setSelectionRange(n.value.length, n.value.length); }
     const row = e.target.closest('li.inline');
     if (row) { const inp = row.querySelector('input'); if (e.target.closest('.check')) setSub(inp, !isSub(inp)); return inp.focus(); }
     const li = e.target.closest('li[data-item]');
@@ -846,7 +881,60 @@
     // An empty line leaves a gap when it closes; wait so a tap in progress lands where it was aimed.
     if (empty) setTimeout(close, 250); else { inp.dataset.closed = 1; setTimeout(() => row.remove(), 0); }
   });
+  /* ---------- notes ---------- */
+  // Each line of a note is an item, so notes sync, merge and share the way lists do.
+  const lineIds = new WeakMap();       // which item each line on screen is, to keep the cursor in its line
+  function noteTyped(n) {
+    const l = listOf(n), old = l.items, lines = n.value ? n.value.split('\n') : [];
+    let a = 0, z = 0;                  // unchanged lines at the start and the end
+    while (a < old.length && a < lines.length && old[a].text === lines[a]) a++;
+    while (z < old.length - a && z < lines.length - a && old[old.length - 1 - z].text === lines[lines.length - 1 - z]) z++;
+    const mid = lines.slice(a, lines.length - z), was = old.slice(a, old.length - z);
+    l.items = [...old.slice(0, a), ...mid.map((text, k) => was[k] ? Object.assign(was[k], { text }) : { id: uid(), text, done: false }), ...old.slice(old.length - z)];
+    n.parentNode.dataset.text = n.value;
+    lineIds.set(n, l.items.map(i => i.id));
+    edited(l); syncPhantom();
+  }
+  // Someone else changed the note: show it, leaving the cursor where it was in its line.
+  function showNote(n, l) {
+    const text = noteText(l);
+    if (n.value !== text) {
+      const ids = lineIds.get(n) || [], now = text.split('\n'), start = i => now.slice(0, i).reduce((m, x) => m + x.length + 1, 0);
+      const at = [n.selectionStart, n.selectionEnd].map(pos => {
+        const before = n.value.slice(0, pos).split('\n'), row = before.length - 1, col = before[row].length;
+        let i = l.items.findIndex(x => x.id === ids[row]);
+        if (i < 0) i = Math.min(row, now.length - 1);
+        return start(i) + Math.min(col, now[i].length);
+      });
+      n.value = text; n.parentNode.dataset.text = text;
+      if (n === document.activeElement) n.setSelectionRange(at[0], at[1]);
+    }
+    lineIds.set(n, l.items.map(i => i.id));
+  }
+  let composing = false;               // mid-word on some keyboards: changing the text now would garble it
+  pager.addEventListener('compositionstart', () => { composing = true; });
+  pager.addEventListener('compositionend', () => { composing = false; setTimeout(() => { if (pendingRefresh) refresh(); }, 0); });
+  pager.addEventListener('focusin', e => { if (e.target.classList.contains('note')) lineIds.set(e.target, listOf(e.target).items.map(i => i.id)); });
+
+  // Turn a list into a note or back. Sub-items become lines starting with "- ", and the other way round.
+  function convert(l) {
+    const was = l.items.map(i => ({ ...i })), wasNote = l.note;
+    if (l.note) {
+      const dash = /^\s*[-•*]\s+/, lines = l.items.filter(i => i.text.trim()), subs = lines[0] && !dash.test(lines[0].text);
+      l.items = lines.map(i => ({ id: i.id, text: i.text.replace(dash, '').trim() || i.text.trim(), done: false, ...(subs && dash.test(i.text) ? { sub: true } : {}) }));
+      delete l.note;
+    } else {
+      l.items = l.items.map(i => ({ id: i.id, text: (i.sub ? '- ' : '') + i.text, done: false }));
+      l.note = true;
+    }
+    const show = () => { edited(l); renderPage(l); syncPhantom(); renderChrome(); };
+    show();
+    undo = () => { l.items = was; if (wasNote) l.note = true; else delete l.note; show(); };
+    showToast(l.note ? 'Turned into a note' : 'Turned into a list');
+  }
+
   pager.addEventListener('input', e => {
+    if (e.target.classList.contains('note')) return noteTyped(e.target);
     if (!e.target.classList.contains('title')) return;
     const l = state.lists.find(x => x.id === e.target.closest('.page').dataset.list);
     l.title = e.target.value; edited(l); syncPhantom();
@@ -873,7 +961,7 @@
     if (e.key === 'Tab' && inp.classList.contains('new')) return tabSub(e, inp);
     if (e.key === 'Backspace' && inp.classList.contains('new') && !inp.value && isSub(inp)) { e.preventDefault(); setSub(inp, false); return; }
     if (e.key !== 'Enter') return;
-    if (inp.classList.contains('title')) { e.preventDefault(); inp.closest('.page').querySelector('.new').focus(); }
+    if (inp.classList.contains('title')) { e.preventDefault(); inp.closest('.page').querySelector('.new, .note').focus(); }
     else if (inp.classList.contains('new')) {
       e.preventDefault();
       if (inp.value.trim()) addFrom(inp);
@@ -900,35 +988,50 @@
       .map(x => x[0].toUpperCase() + x.slice(1));
   }
   let rec = null;
-  function listen(inp) {
+  // Listens for one phrase. heard(text) is called as it goes, done(text) at the end.
+  function hear(btn, heard, done) {
     if (rec) { rec.stop(); return; }
-    const btn = inp.closest('.ghost').querySelector('.mic');
     rec = new Voice();
     rec.lang = navigator.language || 'en-US';
     rec.interimResults = true;
     rec.continuous = false;
-    let heard = '';
-    const before = inp.placeholder;
-    inp.placeholder = 'Listening…';
+    let text = '';
+    const end = () => { rec = null; btn.classList.remove('on'); done(text); };
     btn.classList.add('on');
-    rec.onresult = e => {
-      heard = Array.from(e.results).map(r => r[0].transcript).join(' ');
-      inp.value = heard;
-    };
+    rec.onresult = e => { text = Array.from(e.results).map(r => r[0].transcript).join(' '); heard(text); };
     rec.onerror = e => {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') showToast('Microphone access is off for this app', false);
     };
-    rec.onend = () => {
-      rec = null; btn.classList.remove('on'); inp.placeholder = before; inp.value = '';
-      const added = addTexts(inp, splitSpoken(heard));
+    rec.onend = end;
+    try { rec.start(); } catch { end(); }
+  }
+  function listen(inp) {
+    const before = inp.placeholder;
+    if (!rec) inp.placeholder = 'Listening…';
+    hear(inp.closest('.ghost').querySelector('.mic'), text => { inp.value = text; }, text => {
+      inp.placeholder = before; inp.value = '';
+      const added = addTexts(inp, splitSpoken(text));
       if (added.length > 1) {
         const l = listOf(inp);
         undo = () => { l.items = l.items.filter(x => !added.includes(x)); edited(l); renderPage(l); syncPhantom(); };
         showToast(`Added ${added.length} items`);
       }
-    };
-    try { rec.start(); } catch { rec = null; btn.classList.remove('on'); inp.placeholder = before; }
+    });
   }
+  // In a note, what you say is added to the end as ordinary text.
+  noteMic.addEventListener('click', () => {
+    const l = cur();
+    if (!rec) showToast('Listening…', false, 60000);
+    hear(noteMic, () => {}, text => {
+      if (toast.textContent.startsWith('Listening')) hideToast();
+      const n = pager.querySelector(`[data-list="${l.id}"] .note`);
+      if (!n || !text.trim()) return;
+      n.value += (!n.value || /\s$/.test(n.value) ? '' : ' ') + text.trim().replace(/^./, c => !n.value || /[.!?\n]\s*$/.test(n.value) ? c.toUpperCase() : c);
+      noteTyped(n);
+      n.scrollIntoView({ block: 'end' });
+      say(`Added ${text}`);
+    });
+  });
 
   /* ---------- lists ---------- */
   function addList() {
@@ -977,7 +1080,11 @@
   function openSheet() {
     const online = !!sync && sync.status().available;
     for (const act of ['share', 'join', 'widget']) sheet.querySelector(`[data-act=${act}]`).hidden = !online;
-    sheet.querySelector('[data-act=delete]').textContent = cur().link ? 'Leave list' : 'Delete list';
+    const l = cur(), word = l.note ? 'note' : 'list', put = (act, text) => { sheet.querySelector(`[data-act=${act}]`).textContent = text; };
+    put('delete', `${l.link ? 'Leave' : 'Delete'} ${word}`);
+    put('share', `Share ${word}`);
+    put('convert', l.note ? 'Turn into a list' : 'Turn into a note');
+    sheet.querySelector('[data-act=clear]').hidden = !!l.note;
     openLayer(sheet);
   }
   function closeSheet() { closeLayer(sheet); }
@@ -987,6 +1094,7 @@
     if (act === 'share') { closeSheet(); return openShare(cur()); }
     if (act === 'join') { closeSheet(); view = 'join'; return openAcct(); }
     if (act === 'widget') { closeSheet(); return openWidget(cur()); }
+    if (act === 'convert') { closeSheet(); return convert(cur()); }
     if (act === 'clear') { const l = cur(); l.items = l.items.filter(x => !x.done); edited(l); renderPage(l); syncPhantom(); closeSheet(); }
     if (act === 'delete') { closeSheet(); deleteList(state.current); }
     if (act === 'export') { closeSheet(); exportLists(); }
@@ -996,7 +1104,7 @@
   /* ---------- export and import ---------- */
   // A backup is a plain JSON file. Importing only ever adds lists; it never changes or replaces one.
   const fileIn = $('#file');
-  const plain = l => ({ title: l.title, items: l.items.map(i => ({ text: i.text, done: !!i.done, ...(i.sub ? { sub: true } : {}) })) });
+  const plain = l => ({ title: l.title, ...(l.note ? { note: true } : {}), items: l.items.map(i => ({ text: i.text, done: !!i.done, ...(i.sub ? { sub: true } : {}) })) });
   async function exportLists() {
     const lists = state.lists.filter(l => !blank(l)).map(plain);
     if (!lists.length) return showToast('Nothing to export yet', false);
@@ -1019,11 +1127,12 @@
     const data = JSON.parse(text);
     if (!data || data.app !== 'lists' || !Array.isArray(data.lists)) throw new Error('not a backup');
     return data.lists.filter(l => l && typeof l === 'object').map(l => {
+      const note = l.note === true;        // blank lines and spaces matter in a note
       const items = (Array.isArray(l.items) ? l.items : [])
-        .filter(i => i && typeof i.text === 'string' && i.text.trim())
-        .map(i => ({ id: uid(), text: i.text.trim(), done: i.done === true, ...(i.sub === true ? { sub: true } : {}) }));
+        .filter(i => i && typeof i.text === 'string' && (note || i.text.trim()))
+        .map(i => ({ id: uid(), text: note ? i.text : i.text.trim(), done: i.done === true, ...(i.sub === true ? { sub: true } : {}) }));
       if (items[0]) delete items[0].sub;
-      return { title: typeof l.title === 'string' ? l.title : '', items };
+      return { title: typeof l.title === 'string' ? l.title : '', ...(note ? { note } : {}), items };
     }).filter(l => !blank(l));
   }
   fileIn.addEventListener('change', async () => {
@@ -1085,12 +1194,14 @@
       const shown = l.items.slice(0, 9);
       return `<div class="card ${i === state.current ? 'cur' : ''}" data-i="${i}">` +
         `<button class="x" data-del="${i}" aria-label="Delete ${esc(l.title || 'Untitled')}">×</button>` +
-        `<button class="card-title"${i === state.current ? ' aria-current="true"' : ''} aria-label="${esc(l.title || 'Untitled')}, ${l.items.length} item${l.items.length === 1 ? '' : 's'}">${esc(l.title || 'Untitled')}</button>` +
+        `<button class="card-title"${i === state.current ? ' aria-current="true"' : ''} aria-label="${esc(l.title || 'Untitled')}, ${l.note ? 'note' : `${l.items.length} item${l.items.length === 1 ? '' : 's'}`}">${esc(l.title || 'Untitled')}</button>` +
+        (l.note ? `<div class="card-note" aria-hidden="true">${esc(noteText(l).slice(0, 500))}</div>` :
         `<ul aria-hidden="true">${shown.map(it => `<li class="${it.done ? 'done' : ''}${it.sub ? ' sub' : ''}">${esc(it.text)}</li>`).join('')}</ul>` +
-        (l.items.length > shown.length ? `<div class="n" aria-hidden="true">+${l.items.length - shown.length} more</div>` : '') +
+        (l.items.length > shown.length ? `<div class="n" aria-hidden="true">+${l.items.length - shown.length} more</div>` : '')) +
         `</div>`;
     }).join('') + `<button class="card new" aria-label="New list">+</button>`;
-    $('#ov-count').textContent = `${state.lists.length} list${state.lists.length === 1 ? '' : 's'}`;
+    const notes = state.lists.filter(l => l.note).length, lists = state.lists.length - notes, many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+    $('#ov-count').textContent = [lists && many(lists, 'list'), notes && many(notes, 'note')].filter(Boolean).join(', ');
   }
   function openOverview() {
     document.activeElement.blur();
@@ -1190,18 +1301,21 @@
   // Don't redraw under someone's fingers: if they're typing, wait until they stop.
   let pendingRefresh = false;
   function refresh() {
-    if (lift || pager.querySelector('li.inline')) { pendingRefresh = true; return; }
+    if (lift || composing || pager.querySelector('li.inline')) { pendingRefresh = true; return; }
     pendingRefresh = false;
     if (!state.lists.length) state.lists.push(newList(0));
     // Usually only items changed. Then leave the text fields and scrolling alone, so other people's
     // changes can appear while you're typing.
     const pages = [...pager.querySelectorAll('.page[data-list]')];
     const same = pages.length === state.lists.length && state.lists.every((l, i) =>
-      pages[i].dataset.list === l.id && pages[i].hasAttribute('data-shared') === !!(l.link || l.shared));
+      pages[i].dataset.list === l.id && pages[i].hasAttribute('data-shared') === !!(l.link || l.shared) &&
+      pages[i].hasAttribute('data-note') === !!l.note);
     if (same) keepFocus(() => {
       state.lists.forEach((l, i) => {
-        const title = pages[i].querySelector('.title'), ul = pages[i].querySelector('.items'), html = l.items.map(itemHTML).join('');
+        const title = pages[i].querySelector('.title');
         if (title !== document.activeElement && title.value !== l.title) { title.value = l.title; pages[i].setAttribute('aria-label', l.title || 'Untitled'); }
+        if (l.note) return showNote(pages[i].querySelector('.note'), l);
+        const ul = pages[i].querySelector('.items'), html = l.items.map(itemHTML).join('');
         if (ul.innerHTML !== html) ul.innerHTML = html;
         pages[i].querySelector('.new').placeholder = l.items.length || rec ? '' : 'Tap anywhere to add';
       });
@@ -1252,17 +1366,17 @@
         `<form data-f="join"><input name="link" aria-label="Share link" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="Paste link" required>` +
         `<button class="primary">Open list</button></form>${err}`;
     } else if (view === 'share') {
-      const l = shareList, name = esc(l.title || 'Untitled');
+      const l = shareList, name = esc(l.title || 'Untitled'), word = l.note ? 'note' : 'list';
       html = l.link
-        ? `<h2>Shared list</h2><p>Someone shared “${name}” with you. Everyone with the link can see and change it.</p>` +
-          `<button class="primary" data-a="send">${sendWord()}</button>${err}<button class="link" data-a="leave">Leave list</button>`
+        ? `<h2>Shared ${word}</h2><p>Someone shared “${name}” with you. Everyone with the link can see and change it.</p>` +
+          `<button class="primary" data-a="send">${sendWord()}</button>${err}<button class="link" data-a="leave">Leave ${word}</button>`
         : !st.email
-        ? `<h2>Share “${name}”</h2><p>Sign in first, so the list has a home online. The people you share it with don’t need an account.</p>` +
+        ? `<h2>Share “${name}”</h2><p>Sign in first, so the ${word} has a home online. The people you share it with don’t need an account.</p>` +
           `<button class="primary" data-a="tosync">Sign in</button>`
         : l.shared
-        ? `<h2>“${name}” is shared</h2><p>Anyone with the link can see and change this list. They don’t need an account.</p>` +
+        ? `<h2>“${name}” is shared</h2><p>Anyone with the link can see and change this ${word}. They don’t need an account.</p>` +
           `<button class="primary" data-a="send">${sendWord()}</button>${err}<button class="link" data-a="unshare">Stop sharing</button>`
-        : `<h2>Share “${name}”</h2><p>Anyone with the link will be able to see and change this list. They don’t need an account. You can turn the link off at any time.</p>` +
+        : `<h2>Share “${name}”</h2><p>Anyone with the link will be able to see and change this ${word}. They don’t need an account. You can turn the link off at any time.</p>` +
           `<button class="primary" data-a="mklink">Create link</button>${err}`;
     } else if (view === 'widget') {
       const name = esc(widgetList ? widgetList.title || 'Untitled' : 'your list');

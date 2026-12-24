@@ -62,7 +62,7 @@ try {
   const list = pick(lists);
   if (!list) throw new Error('No lists yet');
   const title = list.title || 'Untitled';
-  const open = (list.items || []).filter(i => !i.done);
+  const open = (list.items || []).filter(i => !i.done && i.text.trim());
 
   if (family === 'accessoryInline') {
     // one line next to the clock

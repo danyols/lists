@@ -23,6 +23,9 @@ for (const colorScheme of ['light', 'dark']) test(`no known accessibility proble
   for (const name of ['Share list', 'Open a shared list']) {
     await page.locator('.more').first().tap(); await page.getByRole('button', { name }).tap(); await check(name); await page.keyboard.press('Escape');
   }
+  await page.locator('.more').first().tap(); await page.getByRole('button', { name: 'Turn into a note' }).tap(); await check('note');
+  await page.locator('.note').fill(''); await check('empty note');
+  await page.waitForTimeout(200); await page.locator('#tabs-btn').tap(); await check('all lists with a note');
   await page.goto('/'); await check('landing page');
 });
 

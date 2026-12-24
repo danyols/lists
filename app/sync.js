@@ -14,7 +14,7 @@
   const M = window.ListsMerge;
   const COLS = 'id,title,items,pos,deleted,updated_at';
 
-  const empty = l => !l.title.trim() && !l.items.length && !l.link && !l.shared;
+  const empty = l => !l.title.trim() && !l.items.some(i => i.text.trim()) && !l.link && !l.shared;
 
   // Merge the account's rows from the server into local state. Returns true if anything changed.
   // dropBlanks: on first sign-in, drop this device's empty "Untitled" lists if the

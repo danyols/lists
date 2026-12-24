@@ -7,6 +7,7 @@ A tiny, minimal list app for getting thoughts down fast. Install it to your home
 Deployed with GitHub Pages from the `main` branch. Every push to `main` goes live in a minute or two.
 
 - **Add** – tap anywhere on the list and start typing. Press return for the next item; return on an empty line closes the keyboard.
+- **Notes** – on a blank page, tap **Note** for plain writing with no checkmarks. Notes sit alongside lists and swipe, sync, share and export the same way. **•••** → **Turn into a list** makes each line an item; **Turn into a note** does the reverse (check marks are dropped, with Undo). In a note, the mic adds what you say as ordinary text.
 - **Sub-items** – tap the faint circle on the new-item line (or press Tab, or start with "- ") to add an item under the one above. Checking off an item checks off its sub-items. Return on an empty sub-item line goes back out a level.
 - **Move** – press and hold an item, then drag it up or down (with a mouse, just drag). Its sub-items come along. Drag right to make it a sub-item, left to move it back out. Dropping an item between sub-items makes it one of them.
 - **Insert, edit, delete** – press and hold an item and let go to open its menu (on a computer, right-click or use the ••• that appears on hover): Add item below, Add sub-item, Edit, Delete, and arrows that move it without dragging.
@@ -50,7 +51,7 @@ It shows the items you haven't checked off. To show a different list, type its n
 The script holds a long random secret that can only *read* your lists (`widget_tokens` table and `widget_lists` function in `supabase/schema.sql`). **Turn off lock screen widgets** in the cloud menu deletes every secret, which stops all of them.
 
 ## Speed
-- About 34 KB to open (compressed). The sync library (57 KB more) loads only for people who are signed in or open the sign-in screen.
+- About 36 KB to open (compressed). The sync library (57 KB more) loads only for people who are signed in or open the sign-in screen.
 - After the first visit the app opens from a copy saved on the device, then checks for a newer version in the background.
 
 When releasing a change to anything in `app/`, raise the number in `app/sw.js`.
@@ -84,6 +85,7 @@ Sync uses [Supabase](https://supabase.com) for the database and email sign-in. U
 **How merging works** (`app/merge.js`)
 - If a list is changed on two devices, even offline, it's merged item by item and both changes are kept. Within an item, the text, the check mark and the position are separate: one person can rename an item while another checks it off. If both change the same part, the later change wins.
 - Each part of an item carries the time it last changed. Moving an item changes only that item's order number, and sub-items point to their parent, so they follow it when it moves. Deleted items leave a marker for 180 days, so an old copy can't bring them back.
+- A note is stored as a list whose items are its lines, so two people can write in one at the same time. If both change the same line, the later change wins.
 - Merging gives the same result in any order, so devices always end up the same. No server decides: each list is one row in the `lists` table with a version number. A save is refused if someone else saved first; the app then merges their version and tries again.
 
 **How sharing works**

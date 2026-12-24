@@ -58,6 +58,13 @@ test('hundreds of inserts in the same spot keep their order', () => {
   M.absorb(again, row(l)); expect(show(again)).toBe(want);
   expect(M.fromRow(row(l)).items.map(i => i.id)).toEqual(l.items.map(i => i.id));
 });
+test('turning a list into a note reaches everyone, alongside other edits', () => {
+  const base = make('Eggs Bread'), a = fork(base), b = fork(base);
+  edit(a, (i, l) => { l.note = true; }); edit(b, i => i.push(add('Milk')));
+  expect(both(a, b)).toBe('Eggs Bread Milk');
+  M.absorb(b, row(a)); expect(b.note).toBe(true); expect(M.fromRow(row(b)).note).toBe(true);
+  edit(b, (i, l) => { delete l.note; }); M.absorb(a, row(b)); expect(a.note).toBeUndefined();
+});
 test('hostile data is dropped', () => {
   const l = M.fromRow({ id: 'l', title: { x: 1 }, updated_at: 5, meta: { v: 1, title: 'x', gone: { __proto__: [1], 'a b': [9, 9], ok: 'no' } }, items: [
     null, 5, { id: '"><img src=x>', text: 'bad' }, { id: 'a', text: 7 }, { id: 'b', text: 'fine', done: 'yes', c: ['x', NaN, -1, 1e99], o: 'z', p: 'b' }, { id: 'b', text: 'twice' }] });
